@@ -12,3 +12,7 @@ opencv-python>=4.9.0
 python-multipart>=0.0.9
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
+shapely>=2.0.0
+pmtiles>=0.3.0
+mapbox_vector_tile>=2.0.1
+matplotlib>=3.8.0
