@@ -1,0 +1,125 @@
+import React, { useState } from 'react';
+import { X, Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+
+interface BatchAuditModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSelectAudit: (village: string, survey: string) => void;
+}
+
+export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
+  isOpen,
+  onClose,
+  onSelectAudit,
+}) => {
+  const [isRunning, setIsRunning] = useState(false);
+  const [results, setResults] = useState<any[] | null>(null);
+
+  if (!isOpen) return null;
+
+  const handleRunSampleBatch = () => {
+    setIsRunning(true);
+    setTimeout(() => {
+      setResults([
+        { village: 'Tarluvada', survey: '18', grade: 'A', score: 12, ltv: 75, status: 'CLEAR' },
+        { village: 'Tarluvada', survey: '81', grade: 'F', score: 95, ltv: 0, status: 'PROHIBITED_22A' },
+        { village: 'Tarluvada', survey: '64', grade: 'C', score: 68, ltv: 40, status: 'UNAPPROVED_LAYOUT' },
+        { village: 'Bakurupalem', survey: '178', grade: 'B', score: 32, ltv: 60, status: 'WATERWAY_BUFFER' },
+        { village: 'Gambheeram', survey: '92', grade: 'A', score: 15, ltv: 75, status: 'CLEAR' },
+      ]);
+      setIsRunning(false);
+    }, 800);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+      <div className="bg-slate-950 border border-slate-800 rounded-xl max-w-2xl w-full p-6 shadow-2xl relative">
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 text-slate-400 hover:text-white transition"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        <div className="flex items-center gap-2.5 mb-1">
+          <FileText className="w-5 h-5 text-indigo-400" />
+          <h2 className="text-base font-bold text-white">B2B Portfolio Underwriting (Batch CSV)</h2>
+        </div>
+        <p className="text-xs text-slate-400 mb-5">
+          Bulk screen up to 500 survey parcels simultaneously across VMRDA Master Plan & Section 22A registries.
+        </p>
+
+        {/* Upload Zone */}
+        <div className="border-2 border-dashed border-slate-800 hover:border-slate-700 rounded-lg p-6 text-center cursor-pointer transition mb-4 bg-slate-900/40">
+          <Upload className="w-8 h-8 text-slate-500 mx-auto mb-2" />
+          <div className="text-xs font-semibold text-slate-300">Drop portfolio CSV or XLSX file here</div>
+          <div className="text-[10px] text-slate-500 mt-1">Columns required: District, Mandal, Village, Survey_Number</div>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 mb-5">
+          <span className="text-xs text-slate-400">Or simulate with Anandapuram IT Corridor demo batch:</span>
+          <button
+            onClick={handleRunSampleBatch}
+            disabled={isRunning}
+            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-md shadow-indigo-600/30"
+          >
+            {isRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>Run Benchmark Batch (5 Assets)</span>
+          </button>
+        </div>
+
+        {/* Results List */}
+        {results && (
+          <div className="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/60 max-h-60 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-950 text-slate-400 uppercase text-[10px] font-bold border-b border-slate-800">
+                <tr>
+                  <th className="p-2.5">Asset</th>
+                  <th className="p-2.5">Grade</th>
+                  <th className="p-2.5">Risk Score</th>
+                  <th className="p-2.5">LTV Cap</th>
+                  <th className="p-2.5 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                {results.map((r, i) => (
+                  <tr key={i} className="hover:bg-slate-800/40">
+                    <td className="p-2.5 font-semibold">
+                      {r.village} Sy No. {r.survey}
+                    </td>
+                    <td className="p-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          r.grade === 'A'
+                            ? 'bg-emerald-500/20 text-emerald-400'
+                            : r.grade === 'F'
+                            ? 'bg-rose-500/20 text-rose-400'
+                            : 'bg-amber-500/20 text-amber-400'
+                        }`}
+                      >
+                        Grade {r.grade}
+                      </span>
+                    </td>
+                    <td className="p-2.5 font-mono">{r.score}/100</td>
+                    <td className="p-2.5 font-bold text-sky-400">{r.ltv}%</td>
+                    <td className="p-2.5 text-right">
+                      <button
+                        onClick={() => {
+                          onSelectAudit(r.village, r.survey);
+                          onClose();
+                        }}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-medium"
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

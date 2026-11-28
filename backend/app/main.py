@@ -39,9 +39,12 @@ app.include_router(public_router)
 app.include_router(b2b_router)
 app.include_router(tile_router)
 
-# Mount Frontend static directory
+# Mount Frontend static directory (prefer production dist build if present)
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend")
-if os.path.exists(frontend_dir):
+dist_dir = os.path.join(frontend_dir, "dist")
+if os.path.exists(dist_dir):
+    app.mount("/", StaticFiles(directory=dist_dir, html=True), name="frontend")
+elif os.path.exists(frontend_dir):
     app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
 
 if __name__ == "__main__":
