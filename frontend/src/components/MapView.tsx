@@ -10,6 +10,21 @@ interface MapViewProps {
   onSelectParcel: (village: string, survey: string) => void;
 }
 
+const ZONE_COLORS: Record<string, string> = {
+  'R-1': '#fef08a',
+  'MU-1': '#f59e0b',
+  'C-1': '#3b82f6',
+  'IND-1': '#a855f7',
+  'AG-1': '#bbf7d0',
+  'PSP-1': '#ef4444',
+  'REC-1': '#22c55e',
+  'RD-1': '#94a3b8',
+  'GZ-1': '#15803d',
+  'WZ-1': '#38bdf8',
+  'BZ-1': '#a16207',
+  'ESZ-1': '#16a34a',
+};
+
 export const MapView: React.FC<MapViewProps> = ({
   auditResult,
   selectedVillage,
@@ -18,8 +33,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const baseLayersRef = useRef<Record<string, any>>({});
-  const activeOverlayLayersRef = useRef<Record<string, any>>({});
-  const vectorGridRef = useRef<any>(null);
+  const vectorLayersRef = useRef<Record<string, any>>({});
   const highlightLayerRef = useRef<any>(null);
 
   const [currentBasemap, setCurrentBasemap] = useState<BasemapMode>('street');
@@ -27,40 +41,35 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showBasemapMenu, setShowBasemapMenu] = useState(false);
   const [showLayerMenu, setShowLayerMenu] = useState(false);
 
-  // Layer Visibility Toggles
   const [layers, setLayers] = useState({
     cadastral: true,
     zoning: true,
     prohibited: true,
     waterbody: true,
+    roads: true,
+    boundaries: true,
   });
 
   useEffect(() => {
     const L = (window as any).L;
     if (!mapContainerRef.current || mapInstanceRef.current || !L) return;
 
-    // Initialize Leaflet Map centered on VMRDA Anandapuram / Tarluvada Corridor
+    // Initialize Leaflet Map centered on VMRDA Master Plan 2041 Part 1 (Nakkapalle / Kagitha / Payakaraopeta)
     const map = L.map(mapContainerRef.current, {
-      center: [17.892, 83.376],
+      center: [17.432, 82.665],
       zoom: 13,
       zoomControl: false,
     });
     mapInstanceRef.current = map;
 
-    // Zoom Controls at Top Right
     L.control.zoom({ position: 'topright' }).addTo(map);
+    map.on('zoomend', () => setCurrentZoom(map.getZoom()));
 
-    // Track Zoom Level
-    map.on('zoomend', () => {
-      setCurrentZoom(map.getZoom());
-    });
-
-    // 1. Enterprise Basemaps (Unmetered, Zero Watermarks)
+    // Enterprise Basemaps
     const esriStreet = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
       { maxZoom: 19, attribution: '© Esri' }
     );
-
     const esriImagery = L.layerGroup([
       L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -71,17 +80,14 @@ export const MapView: React.FC<MapViewProps> = ({
         { maxZoom: 19 }
       ),
     ]);
-
     const osmStandard = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap contributors',
     });
-
     const esriTopo = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
       { maxZoom: 19, attribution: '© Esri Topo' }
     );
-
     const esriCanvas = L.layerGroup([
       L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
@@ -100,44 +106,178 @@ export const MapView: React.FC<MapViewProps> = ({
       topo: esriTopo,
       canvas: esriCanvas,
     };
-
-    // Default to Street
     esriStreet.addTo(map);
 
-    // 2. High-Performance Cadastral Vector Grid (Leaflet.VectorGrid.protobuf)
+    // Live MVT Vector Tile Layers from /api/v1/tiles/{layer}/{z}/{x}/{y}.pbf (Part 1 Real Layers)
     if (typeof L !== 'undefined' && L.vectorGrid && L.vectorGrid.protobuf) {
-      const vectorGrid = L.vectorGrid.protobuf('/api/v1/tiles/all/{z}/{x}/{y}.pbf', {
+      // 1. VMRDA 2041 Zoning (z10 - z17)
+      const zoningTile = L.vectorGrid.protobuf('/api/v1/tiles/vmrda_zoning/{z}/{x}/{y}.pbf', {
         rendererFactory: L.canvas.tile,
+        minZoom: 10,
         maxNativeZoom: 16,
-        minZoom: 14, // STRICT: Hidden below z14 to prevent blue-dot confetti
         vectorTileLayerStyles: {
-          cadastral_parcels: (properties: any, zoom: number) => {
-            if (zoom < 14) {
-              return { fill: false, stroke: false, opacity: 0 };
-            }
+          vmrda_zoning: (p: any) => {
+            const col = ZONE_COLORS[p?.zone_code] || '#94a3b8';
             return {
               fill: true,
-              fillColor: '#38bdf8',
-              fillOpacity: 0.07,
+              fillColor: col,
+              fillOpacity: 0.28,
               stroke: true,
-              color: '#0284c7',
+              color: col,
+              weight: 0.8,
+              opacity: 0.65,
+            };
+          },
+        },
+      });
+      zoningTile.addTo(map);
+      vectorLayersRef.current.zoning = zoningTile;
+
+      // 2. Waterbodies, 9m/30m Setbacks & CRZ Coastline (z10 - z17)
+      const waterTile = L.vectorGrid.protobuf('/api/v1/tiles/water_buffers/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          water_buffers: (p: any) => {
+            const lt = p?.layer_type;
+            if (lt === 'waterbody' || lt === 'sea_coast_water') {
+              return { fill: true, fillColor: '#0ea5e9', fillOpacity: 0.35, stroke: true, color: '#0284c7', weight: 1 };
+            }
+            if (lt === 'water_buffer_9m' || lt === 'water_buffer_30m') {
+              return { fill: true, fillColor: '#06b6d4', fillOpacity: 0.25, stroke: true, color: '#0891b2', weight: 1, dashArray: '3,3' };
+            }
+            if (lt === 'crz_200m_ndz') {
+              return { fill: true, fillColor: '#6366f1', fillOpacity: 0.26, stroke: true, color: '#4f46e5', weight: 1.5 };
+            }
+            return { fill: true, fillColor: '#818cf8', fillOpacity: 0.14, stroke: true, color: '#6366f1', weight: 1, dashArray: '4,4' };
+          },
+        },
+      });
+      waterTile.addTo(map);
+      vectorLayersRef.current.waterbody = waterTile;
+
+      // 3. Restricted / Protected Zones (Forest, Hills, Eco-sensitive, Industrial 50m Buffer)
+      const restrictedTile = L.vectorGrid.protobuf('/api/v1/tiles/restricted_zones/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          restricted_zones: (p: any) => {
+            const rt = p?.restriction_type;
+            const col = rt === 'industrial_50m_green_buffer' ? '#f59e0b' : '#e11d48';
+            return {
+              fill: true,
+              fillColor: col,
+              fillOpacity: 0.24,
+              stroke: true,
+              color: col,
               weight: 1.2,
+              dashArray: '4,3',
+            };
+          },
+        },
+      });
+      restrictedTile.addTo(map);
+      vectorLayersRef.current.prohibited = restrictedTile;
+
+      // 4. Roads, Widening Corridors & Railways (z10 - z17)
+      const roadsTile = L.vectorGrid.protobuf('/api/v1/tiles/roads/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          roads: (p: any) => {
+            const rc = p?.road_class;
+            if (rc === 'national_highway') return { color: '#dc2626', weight: 3, opacity: 0.9 };
+            if (rc === 'state_highway') return { color: '#16a34a', weight: 2.5, opacity: 0.9 };
+            if (rc === 'major_district_road') return { color: '#0284c7', weight: 2, opacity: 0.85 };
+            if (rc === 'other_district_road') return { color: '#60a5fa', weight: 1.6, opacity: 0.8 };
+            if (rc === 'proposed_master_plan_road' || rc === 'existing_road_masterplan_row') {
+              return { color: '#f97316', weight: 2, opacity: 0.85, dashArray: '5,3' };
+            }
+            return { fill: true, fillColor: '#94a3b8', fillOpacity: 0.2, stroke: true, color: '#64748b', weight: 0.8 };
+          },
+        },
+      });
+      const wideningTile = L.vectorGrid.protobuf('/api/v1/tiles/road_widening_buffers/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 12,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          road_widening_buffers: (p: any) => {
+            if (p?.feature_role === 'proposed_for_widening_marker') {
+              return { radius: 4, fill: true, fillColor: '#ec4899', fillOpacity: 0.9, color: '#ffffff', weight: 1 };
+            }
+            return { fill: true, fillColor: '#ec4899', fillOpacity: 0.2, stroke: true, color: '#db2777', weight: 1 };
+          },
+        },
+      });
+      const railTile = L.vectorGrid.protobuf('/api/v1/tiles/railways/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          railways: { color: '#1e293b', weight: 2.5, opacity: 0.9, dashArray: '6,4' },
+        },
+      });
+      const infraGroup = L.layerGroup([wideningTile, roadsTile, railTile]);
+      infraGroup.addTo(map);
+      vectorLayersRef.current.roads = infraGroup;
+
+      // 5. Administrative Boundaries (VMRDA, District, Mandal, Village)
+      const adminTile = L.vectorGrid.protobuf('/api/v1/tiles/admin_boundaries/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        minZoom: 10,
+        maxNativeZoom: 16,
+        vectorTileLayerStyles: {
+          admin_boundaries: (p: any) => {
+            const bt = p?.boundary_type;
+            if (p?.feature_type === 'admin_polygon') {
+              return { fill: false, stroke: true, color: bt === 'mandal_polygon' ? '#1e3a8a' : '#7f1d1d', weight: bt === 'mandal_polygon' ? 1.5 : 0.8, opacity: 0.45 };
+            }
+            if (bt === 'vmrda_boundary') return { color: '#0f172a', weight: 2.5, opacity: 0.85 };
+            if (bt === 'district_boundary') return { color: '#dc2626', weight: 1.8, opacity: 0.8, dashArray: '6,4' };
+            if (bt === 'mandal_boundary') return { color: '#1d4ed8', weight: 1.5, opacity: 0.75, dashArray: '4,3' };
+            return { color: '#7f1d1d', weight: 1.1, opacity: 0.7 };
+          },
+        },
+      });
+      adminTile.addTo(map);
+      vectorLayersRef.current.boundaries = adminTile;
+
+      // 6. Cadastral Parcels (STRICT z14+ footprints)
+      const cadastralTile = L.vectorGrid.protobuf('/api/v1/tiles/cadastral_parcels/{z}/{x}/{y}.pbf', {
+        rendererFactory: L.canvas.tile,
+        maxNativeZoom: 16,
+        minZoom: 14,
+        vectorTileLayerStyles: {
+          cadastral_parcels: (p: any, zoom: number) => {
+            if (zoom < 14) return { fill: false, stroke: false, opacity: 0 };
+            const is22a = Boolean(p?.section_22a);
+            return {
+              fill: true,
+              fillColor: is22a ? '#f43f5e' : '#38bdf8',
+              fillOpacity: 0.12,
+              stroke: true,
+              color: is22a ? '#e11d48' : '#0284c7',
+              weight: 1.1,
               opacity: 0.85,
             };
           },
         },
         interactive: true,
-        getFeatureId: (f: any) => f.properties?.survey_no || f.id,
+        getFeatureId: (f: any) => f.properties?.parcel_uid || f.properties?.survey_no || f.id,
       });
 
-      vectorGrid.on('click', (e: any) => {
+      cadastralTile.on('click', (e: any) => {
         const props = e.layer?.properties;
         if (props && props.survey_no) {
-          onSelectParcel(selectedVillage || 'Tarluvada', String(props.survey_no));
+          onSelectParcel(props.village_name || selectedVillage || 'Nakkapalle', String(props.survey_no));
         }
       });
 
-      vectorGrid.on('mouseover', (e: any) => {
+      cadastralTile.on('mouseover', (e: any) => {
         const props = e.layer?.properties;
         if (props && props.survey_no) {
           L.popup({ className: 'cadastral-tooltip', closeButton: false, offset: [0, -10] })
@@ -145,74 +285,18 @@ export const MapView: React.FC<MapViewProps> = ({
             .setContent(
               `<div class="text-xs p-1">
                 <div class="font-bold text-sky-400">Survey No: ${props.survey_no}</div>
-                <div class="text-slate-300 text-[11px]">${selectedVillage || 'Cadastral Parcel'}</div>
-                <div class="text-[10px] text-slate-400 mt-1">Click to audit title & zoning</div>
+                <div class="text-slate-300 text-[11px]">${props.village_name || 'Part 1'} (${props.zone_code || 'AG-1'})</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${props.extent_acres ? `${props.extent_acres} ac • ` : ''}Click to audit</div>
               </div>`
             )
             .openOn(map);
         }
       });
 
-      vectorGrid.on('mouseout', () => {
-        map.closePopup();
-      });
-
-      vectorGrid.addTo(map);
-      vectorGridRef.current = vectorGrid;
+      cadastralTile.on('mouseout', () => map.closePopup());
+      cadastralTile.addTo(map);
+      vectorLayersRef.current.cadastral = cadastralTile;
     }
-
-    // 3. Add Planning Zoning Overlays
-    const zoningLayer = L.layerGroup([
-      // VMRDA 2041 Residential / Mixed Development Corridor Polygon
-      L.polygon(
-        [
-          [17.882, 83.365],
-          [17.905, 83.378],
-          [17.898, 83.398],
-          [17.878, 83.385],
-        ],
-        {
-          color: '#10b981',
-          weight: 2,
-          dashArray: '4, 4',
-          fillColor: '#10b981',
-          fillOpacity: 0.12,
-        }
-      ).bindPopup('<div class="p-1 text-xs font-bold text-emerald-400">VMRDA 2041 Master Plan: Mixed Residential & Commercial Zone (FSI: 2.5)</div>'),
-
-      // Section 22A Prohibited Encroachment Zone
-      L.polygon(
-        [
-          [17.888, 83.372],
-          [17.895, 83.375],
-          [17.892, 83.382],
-          [17.886, 83.379],
-        ],
-        {
-          color: '#ef4444',
-          weight: 2,
-          fillColor: '#ef4444',
-          fillOpacity: 0.25,
-        }
-      ).bindPopup('<div class="p-1 text-xs font-bold text-rose-400">AP Registration Sec 22A Prohibited Government / Assigned Encroachment</div>'),
-
-      // 30m Waterbody Buffer Corridor
-      L.polyline(
-        [
-          [17.875, 83.360],
-          [17.892, 83.374],
-          [17.910, 83.395],
-        ],
-        {
-          color: '#06b6d4',
-          weight: 8,
-          opacity: 0.35,
-        }
-      ).bindPopup('<div class="p-1 text-xs font-bold text-cyan-400">Major Canal / Irrigation Stream 30m Statutory Buffer Zone</div>'),
-    ]);
-
-    zoningLayer.addTo(map);
-    activeOverlayLayersRef.current['zoning'] = zoningLayer;
 
     return () => {
       map.remove();
@@ -220,15 +304,12 @@ export const MapView: React.FC<MapViewProps> = ({
     };
   }, []);
 
-  // Switch Basemaps
   const handleBasemapChange = (mode: BasemapMode) => {
     const map = mapInstanceRef.current;
     if (!map || !baseLayersRef.current) return;
-
     Object.values(baseLayersRef.current).forEach((layer) => {
       if (map.hasLayer(layer)) map.removeLayer(layer);
     });
-
     const newLayer = baseLayersRef.current[mode];
     if (newLayer) {
       newLayer.addTo(map);
@@ -237,90 +318,82 @@ export const MapView: React.FC<MapViewProps> = ({
     setShowBasemapMenu(false);
   };
 
-  // Toggle Vector & Overlay Layers
   const handleToggleLayer = (key: keyof typeof layers) => {
     const updated = { ...layers, [key]: !layers[key] };
     setLayers(updated);
-
     const map = mapInstanceRef.current;
-    if (!map) return;
+    const layerRef = vectorLayersRef.current[key];
+    if (!map || !layerRef) return;
 
-    if (key === 'cadastral' && vectorGridRef.current) {
-      if (updated.cadastral) {
-        if (!map.hasLayer(vectorGridRef.current)) map.addLayer(vectorGridRef.current);
-      } else {
-        if (map.hasLayer(vectorGridRef.current)) map.removeLayer(vectorGridRef.current);
-      }
-    }
-
-    if (key === 'zoning' && activeOverlayLayersRef.current['zoning']) {
-      const zLayer = activeOverlayLayersRef.current['zoning'];
-      if (updated.zoning) {
-        if (!map.hasLayer(zLayer)) map.addLayer(zLayer);
-      } else {
-        if (map.hasLayer(zLayer)) map.removeLayer(zLayer);
-      }
+    if (updated[key]) {
+      if (!map.hasLayer(layerRef)) map.addLayer(layerRef);
+    } else {
+      if (map.hasLayer(layerRef)) map.removeLayer(layerRef);
     }
   };
 
-  // Highlight and Pan to Audited Parcel
+  // Highlight audited parcel polygon & pan directly to real coordinates
   useEffect(() => {
     const L = (window as any).L;
     const map = mapInstanceRef.current;
     if (!map || !auditResult || !L) return;
 
-    // Remove previous highlight
     if (highlightLayerRef.current) {
       map.removeLayer(highlightLayerRef.current);
       highlightLayerRef.current = null;
     }
 
-    // Coordinates default for Tarluvada or parcel center
-    let centerLat = 17.892;
-    let centerLng = 83.376;
-
-    if (auditResult.village === 'Bakurupalem') {
-      centerLat = 17.874;
-      centerLng = 83.359;
-    } else if (auditResult.village === 'Gambheeram') {
-      centerLat = 17.865;
-      centerLng = 83.388;
-    }
-
-    // Add highlighted polygon for the audited parcel
+    const centerLat = auditResult.coordinates?.latitude ?? 17.432;
+    const centerLng = auditResult.coordinates?.longitude ?? 82.665;
     const isProhibited = auditResult.risk_grade === 'F';
-    const isWarning = auditResult.risk_grade === 'C';
+    const isWarning = auditResult.risk_grade === 'C' || auditResult.risk_grade === 'B';
     const color = isProhibited ? '#f43f5e' : isWarning ? '#f59e0b' : '#10b981';
 
-    const highlightPoly = L.circle([centerLat, centerLng], {
-      radius: 120,
-      color: color,
-      weight: 3,
-      fillColor: color,
-      fillOpacity: 0.35,
-    }).addTo(map);
+    let highlightLayer: any;
+    if (auditResult.geometry) {
+      highlightLayer = L.geoJSON(
+        { type: 'Feature', geometry: auditResult.geometry, properties: {} },
+        {
+          style: {
+            color,
+            weight: 3.5,
+            fillColor: color,
+            fillOpacity: 0.35,
+          },
+        }
+      ).addTo(map);
+      map.flyToBounds(highlightLayer.getBounds(), { maxZoom: 16, padding: [60, 60], duration: 1.0 });
+    } else {
+      highlightLayer = L.circle([centerLat, centerLng], {
+        radius: 100,
+        color,
+        weight: 3,
+        fillColor: color,
+        fillOpacity: 0.35,
+      }).addTo(map);
+      map.flyTo([centerLat, centerLng], 15, { duration: 1.0 });
+    }
 
-    highlightPoly.bindPopup(
-      `<div class="p-2 text-xs">
-        <div class="font-bold text-white text-sm mb-1">Sy No: ${auditResult.survey_number}</div>
-        <div class="text-slate-300">${auditResult.village}, ${auditResult.mandal}</div>
-        <div class="mt-1 font-semibold" style="color: ${color}">Grade ${auditResult.risk_grade} • Risk Score: ${auditResult.composite_risk_score}</div>
-      </div>`
-    ).openPopup();
+    highlightLayer
+      .bindPopup(
+        `<div class="p-2 text-xs">
+          <div class="font-bold text-white text-sm mb-1">Sy No: ${auditResult.survey_number}</div>
+          <div class="text-slate-300">${auditResult.village}, ${auditResult.mandal}</div>
+          <div class="mt-1 font-semibold" style="color: ${color}">Grade ${auditResult.risk_grade} • Risk Score: ${auditResult.composite_risk_score}</div>
+        </div>`
+      )
+      .openPopup();
 
-    highlightLayerRef.current = highlightPoly;
-    map.flyTo([centerLat, centerLng], 15, { duration: 1.2 });
+    highlightLayerRef.current = highlightLayer;
   }, [auditResult]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* Map Canvas */}
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
       {/* Floating Basemap & Layer Control Dock (Top Left) */}
       <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
         <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 rounded-lg p-1 backdrop-blur shadow-xl">
-          {/* Basemap Switcher Button */}
           <button
             onClick={() => {
               setShowBasemapMenu(!showBasemapMenu);
@@ -334,7 +407,6 @@ export const MapView: React.FC<MapViewProps> = ({
             <span className="capitalize">{currentBasemap}</span>
           </button>
 
-          {/* Layer Toggle Button */}
           <button
             onClick={() => {
               setShowLayerMenu(!showLayerMenu);
@@ -349,135 +421,65 @@ export const MapView: React.FC<MapViewProps> = ({
           </button>
         </div>
 
-        {/* Basemap Selection Flyout */}
         {showBasemapMenu && (
           <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2 backdrop-blur shadow-2xl w-48 flex flex-col gap-1 text-xs">
             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-2 py-1">
               Select Enterprise Basemap
             </span>
-
-            <button
-              onClick={() => handleBasemapChange('street')}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
-                currentBasemap === 'street' ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <MapIcon className="w-3.5 h-3.5 text-sky-400" />
-                <span>Street (Esri)</span>
-              </div>
-              {currentBasemap === 'street' && <Check className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              onClick={() => handleBasemapChange('satellite')}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
-                currentBasemap === 'satellite' ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Globe className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Satellite (Hybrid)</span>
-              </div>
-              {currentBasemap === 'satellite' && <Check className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              onClick={() => handleBasemapChange('osm')}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
-                currentBasemap === 'osm' ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <MapIcon className="w-3.5 h-3.5 text-amber-400" />
-                <span>OpenStreetMap</span>
-              </div>
-              {currentBasemap === 'osm' && <Check className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              onClick={() => handleBasemapChange('topo')}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
-                currentBasemap === 'topo' ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Mountain className="w-3.5 h-3.5 text-teal-400" />
-                <span>Topographic (Topo)</span>
-              </div>
-              {currentBasemap === 'topo' && <Check className="w-3.5 h-3.5" />}
-            </button>
-
-            <button
-              onClick={() => handleBasemapChange('canvas')}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
-                currentBasemap === 'canvas' ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                <span>Dark Gray Canvas</span>
-              </div>
-              {currentBasemap === 'canvas' && <Check className="w-3.5 h-3.5" />}
-            </button>
+            {[
+              { id: 'street', label: 'Street (Esri)', icon: MapIcon, color: 'text-sky-400' },
+              { id: 'satellite', label: 'Satellite (Hybrid)', icon: Globe, color: 'text-emerald-400' },
+              { id: 'osm', label: 'OpenStreetMap', icon: MapIcon, color: 'text-amber-400' },
+              { id: 'topo', label: 'Topographic (Topo)', icon: Mountain, color: 'text-teal-400' },
+              { id: 'canvas', label: 'Dark Gray Canvas', icon: Eye, color: 'text-slate-400' },
+            ].map(({ id, label, icon: Icon, color }) => (
+              <button
+                key={id}
+                onClick={() => handleBasemapChange(id as BasemapMode)}
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
+                  currentBasemap === id ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <Icon className={`w-3.5 h-3.5 ${color}`} />
+                  <span>{label}</span>
+                </div>
+                {currentBasemap === id && <Check className="w-3.5 h-3.5" />}
+              </button>
+            ))}
           </div>
         )}
 
-        {/* Layer Selection Flyout */}
         {showLayerMenu && (
-          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur shadow-2xl w-56 flex flex-col gap-1.5 text-xs">
+          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur shadow-2xl w-64 flex flex-col gap-1.5 text-xs">
             <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-1">
-              Active Geospatial Layers
+              VMRDA 2041 Part 1 Live Layers
             </span>
 
-            <label className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
-              <input
-                type="checkbox"
-                checked={layers.cadastral}
-                onChange={() => handleToggleLayer('cadastral')}
-                className="rounded border-slate-700 bg-slate-900 text-sky-500 focus:ring-0"
-              />
-              <span className="w-2 h-2 rounded-full bg-sky-400"></span>
-              <span>Cadastral Parcels (MVT)</span>
-            </label>
-
-            <label className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
-              <input
-                type="checkbox"
-                checked={layers.zoning}
-                onChange={() => handleToggleLayer('zoning')}
-                className="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-0"
-              />
-              <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-              <span>VMRDA 2041 Master Plan</span>
-            </label>
-
-            <label className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
-              <input
-                type="checkbox"
-                checked={layers.prohibited}
-                onChange={() => handleToggleLayer('prohibited')}
-                className="rounded border-slate-700 bg-slate-900 text-rose-500 focus:ring-0"
-              />
-              <span className="w-2 h-2 rounded-full bg-rose-400"></span>
-              <span>Section 22A Prohibited</span>
-            </label>
-
-            <label className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
-              <input
-                type="checkbox"
-                checked={layers.waterbody}
-                onChange={() => handleToggleLayer('waterbody')}
-                className="rounded border-slate-700 bg-slate-900 text-cyan-500 focus:ring-0"
-              />
-              <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
-              <span>30m Canal/Water Buffer</span>
-            </label>
+            {[
+              { key: 'cadastral', label: 'Cadastral Parcels (z14+)', dot: 'bg-sky-400', text: 'text-sky-500' },
+              { key: 'zoning', label: 'VMRDA 2041 Zoning', dot: 'bg-emerald-400', text: 'text-emerald-500' },
+              { key: 'prohibited', label: 'Restricted / Protected & Sec 22A', dot: 'bg-rose-400', text: 'text-rose-500' },
+              { key: 'waterbody', label: '30m Water & CRZ Buffers', dot: 'bg-cyan-400', text: 'text-cyan-500' },
+              { key: 'roads', label: 'Roads, Widening & Railways', dot: 'bg-orange-400', text: 'text-orange-500' },
+              { key: 'boundaries', label: 'Admin Boundaries (Village/Mandal)', dot: 'bg-indigo-400', text: 'text-indigo-500' },
+            ].map(({ key, label, dot, text }) => (
+              <label key={key} className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
+                <input
+                  type="checkbox"
+                  checked={layers[key as keyof typeof layers]}
+                  onChange={() => handleToggleLayer(key as keyof typeof layers)}
+                  className={`rounded border-slate-700 bg-slate-900 ${text} focus:ring-0`}
+                />
+                <span className={`w-2 h-2 rounded-full ${dot}`}></span>
+                <span>{label}</span>
+              </label>
+            ))}
           </div>
         )}
       </div>
 
-      {/* Zoom Level & Parcel Density Intelligence Toast (Bottom Left) */}
+      {/* Zoom Level Toast (Bottom Left) */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-3">
         <div className="bg-slate-950/80 border border-slate-800/80 rounded-md px-3 py-1.5 backdrop-blur text-xs flex items-center gap-2 shadow-lg">
           <span className="text-[10px] uppercase font-bold text-slate-500">Zoom:</span>
@@ -486,7 +488,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {currentZoom >= 14 ? (
             <span className="text-sky-400 flex items-center gap-1 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-              Vector Cadastre Active
+              Part 1 Vector Cadastre Active
             </span>
           ) : (
             <span className="text-slate-400">

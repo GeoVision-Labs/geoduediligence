@@ -21,6 +21,8 @@ export interface AuditResult {
       road_widening_m?: number;
       fsi: number;
       compliance_notes: string;
+      restricted_zones?: string[];
+      railway_distance_m?: number;
     };
     prohibited_22a: {
       is_prohibited: boolean;
@@ -38,6 +40,7 @@ export interface AuditResult {
     };
     environmental: {
       crz_applicable: boolean;
+      crz_zone?: string;
       waterbody_30m_buffer: boolean;
       waterbody_distance_m: number;
       slope_elevation_m: number;
@@ -60,6 +63,10 @@ export interface AuditResult {
     meebhoomi_1b_matched: boolean;
     latency_ms: number;
     sha256_hash: string;
+  };
+  coordinates?: {
+    latitude: number;
+    longitude: number;
   };
   geometry?: any;
 }

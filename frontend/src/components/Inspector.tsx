@@ -57,112 +57,112 @@ export const Inspector: React.FC<InspectorProps> = ({
             </span>
           </div>
           <h2 className="text-lg font-extrabold text-white tracking-tight">
-            VMRDA 2041 Spatial Coverage
+            VMRDA 2041 Part 1 Coverage
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Automated statutory due diligence across the 7,328 km² Visakhapatnam Metropolitan Region.
+            Automated statutory due diligence across VMR Master Plan 2041 Part 1 (Payakaraopeta, Nakkapalle & S.Rayavaram).
           </p>
         </div>
 
         {/* 4 Regional KPI Cards */}
         <div className="grid grid-cols-2 gap-2.5 mb-6">
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
-            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Jurisdiction</div>
-            <div className="text-base font-extrabold text-white mt-1">7,328 km²</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Visakhapatnam, Vizianagaram & Anakapalli</div>
+            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Sheet Scope</div>
+            <div className="text-base font-extrabold text-white mt-1">Part 1 of 6</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Anakapalli District Mandals</div>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
             <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Indexed Cadastre</div>
-            <div className="text-base font-extrabold text-sky-400 mt-1">33,322 Parcels</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Meebhoomi 1B Live Sync</div>
+            <div className="text-base font-extrabold text-sky-400 mt-1">14,367 Parcels</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">51 Village Boundaries</div>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
-            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Sanctioned LPs</div>
-            <div className="text-base font-extrabold text-emerald-400 mt-1">1,222 Layouts</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">VMRDA Planning Registry</div>
+            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Geospatial Layers</div>
+            <div className="text-base font-extrabold text-emerald-400 mt-1">8 Live Layers</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Zoning, CRZ, Roads & Rail</div>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
-            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Audited Pipeline</div>
-            <div className="text-base font-extrabold text-indigo-400 mt-1">₹42,800 Cr</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">B2B Loan Underwriting</div>
+            <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Spatial Index</div>
+            <div className="text-base font-extrabold text-indigo-400 mt-1">EPSG:32644</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Metric STRtree Engine</div>
           </div>
         </div>
 
         {/* One-Click Benchmark Audits */}
         <div className="mb-6">
           <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">
-            Curated Due Diligence Benchmarks
+            Part 1 Due Diligence Benchmarks
           </div>
 
           <div className="flex flex-col gap-2">
             <button
-              onClick={() => onAuditScenario('Tarluvada', '72')}
+              onClick={() => onAuditScenario('Kagitha', '69')}
               className="text-left bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-emerald-500/40 rounded-lg p-3 transition group"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs text-white group-hover:text-emerald-400 transition">
-                  Tarluvada, Survey No. 72
+                  Kagitha, Survey No. 69
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                  Grade A • Clean Title
+                  Grade A • Clean R-1
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Sanctioned VMRDA LP 72/2021, clear R-Zone compliance, 0% Sec 22A overlap. Max LTV: 75%.
+                Residential Use Zone (R-1), clear of 30m water buffers, CRZ, and road widening corridors.
               </p>
             </button>
 
             <button
-              onClick={() => onAuditScenario('Tarluvada', '81')}
+              onClick={() => onAuditScenario('Nakkapalle', '8')}
               className="text-left bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-rose-500/40 rounded-lg p-3 transition group"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs text-white group-hover:text-rose-400 transition">
-                  Tarluvada, Survey No. 81
+                  Nakkapalle, Survey No. 8
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/30">
-                  Grade F • Prohibited 22A
+                  Grade F • Waterbody / WZ-1
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Classified under AP Registration Sec 22A (Non-alienable government land). Collateral barred.
+                Overlaps VMRDA Blue Zone waterbody & 18M proposed road RoW corridor. Acquisition barred.
               </p>
             </button>
 
             <button
-              onClick={() => onAuditScenario('Tarluvada', '64')}
+              onClick={() => onAuditScenario('G.Jagannadhapuram', 'S184')}
               className="text-left bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-amber-500/40 rounded-lg p-3 transition group"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs text-white group-hover:text-amber-400 transition">
-                  Tarluvada, Survey No. 64
+                  G.Jagannadhapuram, Sy No. S184
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30">
-                  Grade C • Unapproved Layout
+                  Restricted • Forest GZ-1
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Active demolition notice by VMRDA Enforcement Wing. Requires LRS regularisation prior to financing.
+                Protected Forest Conservation Zone (GZ-1) under restricted statutory overlay.
               </p>
             </button>
 
             <button
-              onClick={() => onAuditScenario('Bakurupalem', '178')}
+              onClick={() => onAuditScenario('Kagitha', 'S1401')}
               className="text-left bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800 hover:border-sky-500/40 rounded-lg p-3 transition group"
             >
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs text-white group-hover:text-sky-400 transition">
-                  Bakurupalem, Survey No. 178
+                  Kagitha, Survey No. S1401
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/30">
-                  Grade B • Waterway Buffer
+                  Grade B • Conditional AG-1
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Fell within 30m statutory irrigation buffer. Usable plot extent reduced to 3.8 Acres.
+                Agricultural Use Zone (AG-1); requires NALA conversion & setback clearance prior to layout.
               </p>
             </button>
           </div>

@@ -9,8 +9,8 @@ import { AuditResult, VillageSummary } from './types';
 
 export const App: React.FC = () => {
   const [villages, setVillages] = useState<VillageSummary[]>([]);
-  const [selectedVillage, setSelectedVillage] = useState<string>('Tarluvada');
-  const [surveyNumber, setSurveyNumber] = useState<string>('72');
+  const [selectedVillage, setSelectedVillage] = useState<string>('Kagitha');
+  const [surveyNumber, setSurveyNumber] = useState<string>('69');
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [isBatchOpen, setIsBatchOpen] = useState<boolean>(false);
@@ -34,8 +34,8 @@ export const App: React.FC = () => {
       // Fallback baseline audit result if offline
       setAuditResult({
         village,
-        mandal: 'Anandapuram',
-        district: 'Visakhapatnam',
+        mandal: 'Nakkapalle',
+        district: 'Anakapalli',
         survey_number: survey,
         extent_acres: 4.25,
         market_value_inr: 45000000,

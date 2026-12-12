@@ -23,7 +23,7 @@ def health_check():
         "status": "healthy",
         "service": "GeoDueDiligence API",
         "version": "1.0.0",
-        "jurisdiction": "VMRDA Master Plan 2041 (Visakhapatnam Metropolitan Region - 7,328 km²)",
+        "jurisdiction": "VMRDA Master Plan 2041 — Part 1 (Anakapalli Corridor)",
         "indexed_villages_count": len(engine.spatial_engine.data.get("villages", {}))
     }
 

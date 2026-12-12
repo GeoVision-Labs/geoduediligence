@@ -111,10 +111,10 @@ class TestB2BUnderwritingSuite(unittest.TestCase):
                     "case_ref": "SBI-VSP-2024-001",
                     "applicant_name": "Sri K. Satyanarayana Raju",
                     "loan_amount_inr": 25000000.0,
-                    "district": "Visakhapatnam",
-                    "mandal": "Anandapuram",
-                    "village_name": "Tarluvada",
-                    "survey_number": "72",
+                    "district": "Anakapalli",
+                    "mandal": "Nakkapalle",
+                    "village_name": "Kagitha",
+                    "survey_number": "69",
                     "proposed_end_use": "Residential Plotted Layout"
                 }
                 res = await client.post("/api/v1/b2b/underwrite", json=payload, headers={"X-API-Key": self.SBI_KEY})
@@ -138,10 +138,10 @@ class TestB2BUnderwritingSuite(unittest.TestCase):
                     "case_ref": "HDFC-VSP-2024-002",
                     "applicant_name": "Prospective Buyer M/s Apex Developers",
                     "loan_amount_inr": 50000000.0,
-                    "district": "Visakhapatnam",
-                    "mandal": "Anandapuram",
-                    "village_name": "Tarluvada",
-                    "survey_number": "81",
+                    "district": "Anakapalli",
+                    "mandal": "Nakkapalle",
+                    "village_name": "Nakkapalle",
+                    "survey_number": "8",
                     "proposed_end_use": "Commercial IT Complex"
                 }
                 res = await client.post("/api/v1/b2b/underwrite", json=payload, headers={"X-API-Key": self.HDFC_KEY})
@@ -163,9 +163,9 @@ class TestB2BUnderwritingSuite(unittest.TestCase):
                     "case_ref": "CREDAI-AUDIT-003",
                     "applicant_name": "Unregistered Layout Promoter",
                     "loan_amount_inr": 15000000.0,
-                    "district": "Visakhapatnam",
-                    "mandal": "Anandapuram",
-                    "village_name": "Tarluvada",
+                    "district": "Anakapalli",
+                    "mandal": "Nakkapalle",
+                    "village_name": "Kagitha",
                     "survey_number": "64"
                 }
                 res = await client.post("/api/v1/b2b/underwrite", json=payload, headers={"X-API-Key": self.CREDAI_KEY})
@@ -183,33 +183,33 @@ class TestB2BUnderwritingSuite(unittest.TestCase):
         async def run():
             async with httpx.AsyncClient(transport=self.transport, base_url="http://test") as client:
                 batch_payload = {
-                    "batch_title": "SBI Anandapuram Housing Portfolio Audit",
+                    "batch_title": "SBI Nakkapalle Part 1 Housing Portfolio Audit",
                     "items": [
                         {
-                            "case_ref": "SBI-B1-72",
+                            "case_ref": "SBI-B1-69",
                             "applicant_name": "Sri K. Satyanarayana Raju",
                             "loan_amount_inr": 20000000.0,
-                            "district": "Visakhapatnam",
-                            "mandal": "Anandapuram",
-                            "village_name": "Tarluvada",
-                            "survey_number": "72"
+                            "district": "Anakapalli",
+                            "mandal": "Nakkapalle",
+                            "village_name": "Kagitha",
+                            "survey_number": "69"
                         },
                         {
-                            "case_ref": "SBI-B1-81",
-                            "applicant_name": "Sri M. Appa Rao (D-Form)",
+                            "case_ref": "SBI-B1-8",
+                            "applicant_name": "Sri M. Appa Rao (WZ-1)",
                             "loan_amount_inr": 15000000.0,
-                            "district": "Visakhapatnam",
-                            "mandal": "Anandapuram",
-                            "village_name": "Tarluvada",
-                            "survey_number": "81"
+                            "district": "Anakapalli",
+                            "mandal": "Nakkapalle",
+                            "village_name": "Nakkapalle",
+                            "survey_number": "8"
                         },
                         {
                             "case_ref": "SBI-B1-64",
                             "applicant_name": "Unapproved Layout Developer",
                             "loan_amount_inr": 10000000.0,
-                            "district": "Visakhapatnam",
-                            "mandal": "Anandapuram",
-                            "village_name": "Tarluvada",
+                            "district": "Anakapalli",
+                            "mandal": "Nakkapalle",
+                            "village_name": "Kagitha",
                             "survey_number": "64"
                         }
                     ]
@@ -238,8 +238,8 @@ class TestB2BUnderwritingSuite(unittest.TestCase):
                 csv_buffer = io.StringIO()
                 writer = csv.writer(csv_buffer)
                 writer.writerow(["case_ref", "applicant_name", "loan_amount_inr", "district", "mandal", "village_name", "survey_number", "extent_acres"])
-                writer.writerow(["CSV-001", "Sri B. Narasimha", "12000000", "Visakhapatnam", "Anandapuram", "Tarluvada", "72", "2.5"])
-                writer.writerow(["CSV-002", "Sri G. Govinda", "8000000", "Visakhapatnam", "Anandapuram", "Tarluvada", "81", "3.0"])
+                writer.writerow(["CSV-001", "Sri B. Narasimha", "12000000", "Anakapalli", "Nakkapalle", "Kagitha", "69", "2.5"])
+                writer.writerow(["CSV-002", "Sri G. Govinda", "8000000", "Anakapalli", "Nakkapalle", "Nakkapalle", "8", "3.0"])
                 csv_bytes = csv_buffer.getvalue().encode("utf-8")
 
                 # 2. Upload CSV

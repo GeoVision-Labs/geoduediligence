@@ -21,11 +21,11 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
     setIsRunning(true);
     setTimeout(() => {
       setResults([
-        { village: 'Tarluvada', survey: '18', grade: 'A', score: 12, ltv: 75, status: 'CLEAR' },
-        { village: 'Tarluvada', survey: '81', grade: 'F', score: 95, ltv: 0, status: 'PROHIBITED_22A' },
-        { village: 'Tarluvada', survey: '64', grade: 'C', score: 68, ltv: 40, status: 'UNAPPROVED_LAYOUT' },
-        { village: 'Bakurupalem', survey: '178', grade: 'B', score: 32, ltv: 60, status: 'WATERWAY_BUFFER' },
-        { village: 'Gambheeram', survey: '92', grade: 'A', score: 15, ltv: 75, status: 'CLEAR' },
+        { village: 'Kagitha', survey: '69', grade: 'A', score: 15, ltv: 75, status: 'CLEAR_R1' },
+        { village: 'Nakkapalle', survey: '8', grade: 'F', score: 83, ltv: 0, status: 'WATERBODY_WZ1' },
+        { village: 'G.Jagannadhapuram', survey: 'S184', grade: 'C', score: 69, ltv: 0, status: 'FOREST_GZ1' },
+        { village: 'Kagitha', survey: 'S1401', grade: 'B', score: 38, ltv: 60, status: 'CONDITIONAL_AG1' },
+        { village: 'Devavaram', survey: '98', grade: 'A', score: 25, ltv: 75, status: 'CLEAR_AG1' },
       ]);
       setIsRunning(false);
     }, 800);
@@ -57,7 +57,7 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
         </div>
 
         <div className="flex items-center justify-between gap-3 mb-5">
-          <span className="text-xs text-slate-400">Or simulate with Anandapuram IT Corridor demo batch:</span>
+          <span className="text-xs text-slate-400">Or simulate with Nakkapalle / Kagitha Part 1 demo batch:</span>
           <button
             onClick={handleRunSampleBatch}
             disabled={isRunning}

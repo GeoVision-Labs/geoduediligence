@@ -1,6 +1,7 @@
+import hashlib
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, Any, List
+from typing import List
 
 from .spatial_engine import SpatialEngine
 from .meebhoomi_service import MeeBhoomiService
@@ -12,8 +13,9 @@ from ..models.schemas import (
     ZoningDetails,
     LegalTitleDetails,
     LayoutLegitimacyDetails,
-    FloodTerrainDetails
+    FloodTerrainDetails,
 )
+
 
 class RiskAssessmentEngine:
     def __init__(self):
@@ -25,119 +27,145 @@ class RiskAssessmentEngine:
     def run_due_diligence(self, query: DueDiligenceQuery) -> DueDiligenceResult:
         v_name = query.village_name.strip()
         s_no = query.survey_number.strip()
-        
-        # 1. Spatial & Zoning Query
+
+        # 1. Resolve real Part 1 cadastral parcel & run single-pass STRtree spatial profile
         survey_rec = self.spatial_engine.get_survey_record(v_name, s_no)
+        mandal_name = (survey_rec.get("mandal") if survey_rec else None) or query.mandal or "Nakkapalle"
+        district_name = (survey_rec.get("district") if survey_rec else None) or query.district or "Anakapalli"
+        lat = survey_rec["latitude"] if survey_rec else 17.4350
+        lon = survey_rec["longitude"] if survey_rec else 82.6850
+
+        spatial_profile = self.spatial_engine.compute_spatial_profile(survey_rec, lat, lon)
         zoning_data = self.spatial_engine.query_zoning(
-            v_name, s_no, district=query.district, mandal=query.mandal or "Anandapuram"
+            v_name,
+            s_no,
+            district=district_name,
+            mandal=mandal_name,
+            parcel_rec=survey_rec,
+            spatial_profile=spatial_profile,
         )
-        
-        lat = survey_rec["latitude"] if survey_rec else 17.8920
-        lon = survey_rec["longitude"] if survey_rec else 83.3950
-        
-        # 2. MeeBhoomi Title & 22A Check (Scraper Daemon / Cache)
+
+        # 2. MeeBhoomi Title & 22A Check
         title_data = self.meebhoomi_service.verify_title_records(
             village_name=v_name,
             survey_number=s_no,
-            district_name=query.district,
-            mandal_name=query.mandal or "Anandapuram"
+            district_name=district_name,
+            mandal_name=mandal_name,
         )
-        
+        if survey_rec and survey_rec.get("extent_acres"):
+            title_data["extent_acres"] = survey_rec["extent_acres"]
+        # Protected statutory zones (Forest / Water / Hills / Eco-sensitive) are non-alienable
+        if survey_rec and survey_rec.get("section_22a_prohibited"):
+            title_data["section_22a_prohibited"] = True
+            title_data["land_nature"] = f"Restricted / Statutory Protected ({zoning_data['zone_name']})"
+            title_data["title_risk_score"] = 95.0
+            title_data["risk_level"] = "Critical Risk"
+
         # 3. Layout Clearance Check
         layout_data = self.layout_service.check_layout_clearance(v_name, s_no)
-        
-        # 4. Flood & Topography Check
-        flood_data = self.flood_service.evaluate_flood_hazard(v_name, s_no, lat, lon)
-        
-        # 5. Composite Weighted Risk Calculation
-        # Weights: Zoning 30%, Title 35%, Layout 20%, Flood 15%
-        w_zoning = 0.30
-        w_title = 0.35
-        w_layout = 0.20
-        w_flood = 0.15
-        
+
+        # 4. Flood, Water Buffer & CRZ Check (real metric STRtree distances)
+        flood_data = self.flood_service.evaluate_flood_hazard(
+            v_name, s_no, lat, lon, spatial_profile=spatial_profile
+        )
+
+        # 5. Composite Weighted Risk Calculation (Zoning 30%, Title 35%, Layout 20%, Flood/CRZ 15%)
         rz = zoning_data["zoning_risk_score"]
         rt = title_data["title_risk_score"]
         rl = layout_data["layout_risk_score"]
         rf = flood_data["climate_risk_score"]
-        
-        # Severe penalty overrides for critical legal blocks
+
         if title_data["section_22a_prohibited"]:
             rt = 100.0
         if layout_data["is_unauthorized_list"]:
             rl = max(rl, 85.0)
-            
-        composite_score = round(w_zoning * rz + w_title * rt + w_layout * rl + w_flood * rf, 1)
-        
-        # 6. Assign Grade and Verdict
+        if flood_data.get("in_9m_buffer") or flood_data["distance_to_waterbody_meters"] == 0.0:
+            rf = max(rf, 95.0)
+
+        composite_score = round(0.30 * rz + 0.35 * rt + 0.20 * rl + 0.15 * rf, 1)
+
+        # 6. Alerts & Positive Indicators from real spatial findings
         red_flags: List[str] = []
         positive_indicators: List[str] = []
-        
+
         if title_data["section_22a_prohibited"]:
-            red_flags.append("CRITICAL: Land listed under Section 22A AP Registration Prohibited Property (Non-alienable government/assigned land).")
+            red_flags.append(
+                f"CRITICAL: Parcel flagged under Section 22A / Statutory Protected Land ({title_data['land_nature']})."
+            )
         else:
             positive_indicators.append("Verified clear title under MeeBhoomi Rayituwari Patta registry.")
-            
+
         if layout_data["is_unauthorized_list"]:
-            red_flags.append("ALERT: Plot falls inside an unauthorized layout notified by VMRDA Enforcement Wing (Demolition / utility sanction freeze risk).")
+            red_flags.append("ALERT: Plot falls inside an unauthorized layout notified by VMRDA Enforcement Wing.")
         elif layout_data.get("lp_number"):
             positive_indicators.append(f"Approved Layout Permission ({layout_data['lp_number']}) confirmed in VMRDA database.")
-            
-        if flood_data["distance_to_waterbody_meters"] < 30.0:
-            red_flags.append(f"ENVIRONMENTAL BUFFER VIOLATION: Parcel is within {flood_data['distance_to_waterbody_meters']}m of natural drainage canal (violates 30m statutory buffer).")
-        else:
-            positive_indicators.append(f"Well-elevated terrain ({flood_data['elevation_meters']}m MSL) with natural stormwater drainage.")
-            
-        if zoning_data["zoning_risk_score"] > 60:
-            red_flags.append(f"ZONING MISMATCH: Master Plan 2041 designates parcel as '{zoning_data['zone_name']}'. Incompatible with unapproved residential development.")
-        else:
-            positive_indicators.append(f"Conforming Master Plan 2041 zoning ({zoning_data['zone_name']}).")
 
-        # Grade calculation
-        if composite_score <= 18:
-            grade = "A+"
-            status = "SAFE TO ACQUIRE / PRIME ASSET"
-            verdict = "Clear title, compliant VMRDA 2041 zoning, and no municipal or environmental encumbrances detected."
-        elif composite_score <= 32:
-            grade = "A"
-            status = "LOW RISK / PROCEED WITH STANDARD DUE DILIGENCE"
-            verdict = "Overall low risk. Standard conversion (NALA) or layout plan submission required prior to construction."
-        elif composite_score <= 48:
-            grade = "B"
-            status = "MODERATE RISK / CONDITIONAL ACQUISITION"
-            verdict = "Notable conditions detected (e.g. road widening setback reservation or tenancy verification needed)."
-        elif composite_score <= 65:
-            grade = "C"
-            status = "ELEVATED RISK / LEGAL REMEDIATION REQUIRED"
-            verdict = "Requires Layout Regularisation Scheme (LRS) or Master Plan zoning variance before purchase."
-        elif composite_score <= 80:
-            grade = "D"
-            status = "HIGH RISK / TRANSACTION DISCOURAGED"
-            verdict = "Severe zoning or flood catchment risk. Capital loss potential is substantial."
+        if flood_data["distance_to_waterbody_meters"] == 0.0:
+            red_flags.append("CRITICAL WATERBODY ENCROACHMENT: Parcel overlaps VMRDA Blue Zone waterbody.")
+        elif flood_data.get("in_30m_buffer"):
+            red_flags.append(
+                f"ENVIRONMENTAL BUFFER VIOLATION: Parcel is {flood_data['distance_to_waterbody_meters']}m from waterbody (violates 30m statutory buffer)."
+            )
         else:
-            grade = "F"
-            status = "CRITICAL RISK / DO NOT PROCEED (PROHIBITED)"
-            verdict = "Acquisition is illegal or blocked by Section 22A prohibited property or municipal demolition order."
+            positive_indicators.append(
+                f"Clear of 30m waterbody setbacks (nearest waterbody {flood_data['distance_to_waterbody_meters']}m away)."
+            )
+
+        if flood_data.get("crz_applicable"):
+            red_flags.append(f"COASTAL REGULATION: Falls inside {flood_data['crz_zone']}.")
+
+        for rz_desc in zoning_data.get("restricted_zones") or []:
+            red_flags.append(f"PROTECTED RESTRICTION: {rz_desc}.")
+
+        if (zoning_data.get("road_widening_m") or 0) > 0:
+            red_flags.append(f"ROAD WIDENING CORRIDOR: {zoning_data['road_widening_reservation']}.")
+
+        if zoning_data["zoning_risk_score"] > 60:
+            red_flags.append(
+                f"ZONING RESTRICTION: Master Plan 2041 Part 1 designates parcel as '{zoning_data['zone_name']}'."
+            )
+        else:
+            positive_indicators.append(f"Conforming Master Plan 2041 Part 1 zoning ({zoning_data['zone_name']}).")
+
+        if composite_score <= 18:
+            grade, status = "A+", "SAFE TO ACQUIRE / PRIME ASSET"
+            verdict = "Clear title, compliant VMRDA 2041 Part 1 zoning, and no water/CRZ/widening encumbrances detected."
+        elif composite_score <= 32:
+            grade, status = "A", "LOW RISK / PROCEED WITH STANDARD DUE DILIGENCE"
+            verdict = "Overall low risk. Standard conversion (NALA) or layout plan verification required prior to construction."
+        elif composite_score <= 48:
+            grade, status = "B", "MODERATE RISK / CONDITIONAL ACQUISITION"
+            verdict = "Notable spatial conditions detected (e.g., road widening setback, CRZ 500m, or NALA conversion needed)."
+        elif composite_score <= 65:
+            grade, status = "C", "ELEVATED RISK / LEGAL REMEDIATION REQUIRED"
+            verdict = "Requires Layout Regularisation Scheme (LRS), setback clearance, or Master Plan zoning variance."
+        elif composite_score <= 80:
+            grade, status = "D", "HIGH RISK / TRANSACTION DISCOURAGED"
+            verdict = "Severe zoning, protected buffer, or flood catchment risk."
+        else:
+            grade, status = "F", "CRITICAL RISK / DO NOT PROCEED (PROHIBITED)"
+            verdict = "Acquisition blocked by Section 22A / protected zone / waterbody prohibition."
 
         now_utc = datetime.now(timezone.utc)
         report_uuid = f"GDD-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
-        
-        # Cryptographic SHA-256 Digital Signature
-        raw_signature = f"{report_uuid}|{query.district}|{query.mandal}|{v_name}|{s_no}|{composite_score}|{grade}|{title_data['pattadar_name']}|{title_data['section_22a_prohibited']}|{zoning_data['zone_code']}"
-        import hashlib
-        report_hash = hashlib.sha256(raw_signature.encode('utf-8')).hexdigest()
+        raw_signature = (
+            f"{report_uuid}|{district_name}|{mandal_name}|{v_name}|{s_no}|{composite_score}|{grade}|"
+            f"{title_data['pattadar_name']}|{title_data['section_22a_prohibited']}|{zoning_data['zone_code']}"
+        )
+        report_hash = hashlib.sha256(raw_signature.encode("utf-8")).hexdigest()
         verification_url = f"http://127.0.0.1:8000/verify/{report_hash}"
-        
+
         return DueDiligenceResult(
             report_id=report_uuid,
             generated_at=now_utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
             target_parcel={
-                "district": query.district,
-                "mandal": query.mandal,
-                "village_name": v_name,
-                "survey_number": s_no,
+                "district": district_name,
+                "mandal": mandal_name,
+                "village_name": survey_rec["village_name"] if survey_rec else v_name,
+                "survey_number": survey_rec["survey_no"] if survey_rec else s_no,
+                "parcel_uid": survey_rec["parcel_uid"] if survey_rec else None,
                 "purpose": query.purpose,
-                "pdf_part_reference": zoning_data.get("master_plan_reference", "VMR Master Plan 2041 (Full 7,328 km² Jurisdiction)")
+                "master_plan_reference": zoning_data.get("master_plan_reference"),
             },
             overall_risk_score=composite_score,
             overall_risk_grade=grade,
@@ -149,7 +177,8 @@ class RiskAssessmentEngine:
             layout=LayoutLegitimacyDetails(**layout_data),
             terrain_flood=FloodTerrainDetails(**flood_data),
             coordinates={"latitude": lat, "longitude": lon},
+            parcel_geometry=survey_rec.get("geojson") if survey_rec else None,
             summary_verdict=verdict,
             report_hash=report_hash,
-            verification_url=verification_url
+            verification_url=verification_url,
         )

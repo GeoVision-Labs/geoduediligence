@@ -20,13 +20,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
               GeoDueDiligence<span className="text-sky-400">.ai</span>
             </span>
             <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20 tracking-wider uppercase">
-              VMRDA 2041 Workstation
+              VMRDA 2041 • Part 1
             </span>
           </div>
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5 font-medium">
             <span>Autonomous Land Intelligence & Title Verification</span>
             <span className="text-slate-600">•</span>
-            <span className="text-slate-300">7,328 km² Jurisdiction</span>
+            <span className="text-slate-300">Part 1 Sheet (Anakapalli Corridor)</span>
           </p>
         </div>
       </div>
@@ -42,7 +42,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
 
         <div className="flex items-center gap-1.5 text-[11px] text-slate-400 border-l border-slate-800 pl-4">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Cadastral Index: <strong className="text-slate-200">33,322 Parcels</strong></span>
+          <span>Cadastral Index: <strong className="text-slate-200">14,367 Part 1 Parcels</strong></span>
         </div>
 
         <div className="border-l border-slate-800 pl-4 text-[11px] text-slate-400">

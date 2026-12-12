@@ -1,58 +1,102 @@
-from typing import Dict, Any
 import hashlib
+from typing import Any, Dict, Optional
+from shapely.geometry import Point
+
+from .geo_layers import get_geo_store
+
 
 class FloodTerrainService:
     """
-    Evaluates Digital Elevation Model (DEM) data, catchment drainage, and flood susceptibility for VMRDA survey parcels.
+    Evaluates hydrological setback compliance (9m/30m stream buffers, waterbodies)
+    and Coastal Regulation Zone (200m NDZ / 500m CRZ) against VMRDA Master Plan 2041
+    Part 1 water_and_buffers.geojson via STRtree in metric EPSG:32644.
     """
+
     def __init__(self):
-        pass
-        
-    def evaluate_flood_hazard(self, village_name: str, survey_number: str, lat: float, lon: float) -> Dict[str, Any]:
-        s_clean = str(survey_number).strip()
-        v_clean = village_name.strip().title()
-        
-        seed = int(hashlib.md5(f"{v_clean}_{s_clean}".encode()).hexdigest()[:6], 16)
-        
-        # Test cases:
-        # e.g. Near natural water streams (Blue Zone) or low-lying stormwater catchment
-        if s_clean in ["63", "135", "143"]:
-            # High flood / Nala buffer hazard
-            return {
-                "elevation_meters": 18.5,
-                "slope_percentage": 0.8,
-                "catchment_drainage_type": "Low-lying Natural Stormwater Inflow Basin",
-                "topographic_wetness_index": 12.4, # High wetness index
-                "distance_to_waterbody_meters": 22.0, # Within 30m statutory buffer!
-                "flood_hazard_category": "High Flood Risk (Statutory Waterbody Buffer Encroachment)",
-                "climate_risk_score": 88.0,
-                "risk_level": "High Risk"
-            }
-        elif s_clean in ["72", "80", "127"]:
-            # Well drained elevated plateau
-            return {
-                "elevation_meters": 46.2,
-                "slope_percentage": 3.4,
-                "catchment_drainage_type": "Elevated Well-Drained Gently Sloping Plateau",
-                "topographic_wetness_index": 5.1,
-                "distance_to_waterbody_meters": 420.0,
-                "flood_hazard_category": "Negligible Flood Risk (Safe Zone)",
-                "climate_risk_score": 10.0,
-                "risk_level": "Low Risk"
-            }
+        self.geo_store = get_geo_store()
+
+    def evaluate_flood_hazard(
+        self,
+        village_name: str,
+        survey_number: str,
+        lat: float,
+        lon: float,
+        spatial_profile: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        if spatial_profile is None:
+            spatial_profile = self.geo_store.query_spatial_profile(Point(lon, lat))
+
+        dist_water = float(spatial_profile.get("dist_water_m", 999.0))
+        in_9m = bool(spatial_profile.get("in_water_9m", False))
+        in_30m = bool(spatial_profile.get("in_water_30m", False))
+        dist_sea = spatial_profile.get("dist_sea_m")
+        in_crz_200 = bool(spatial_profile.get("in_crz_200m", False))
+        in_crz_500 = bool(spatial_profile.get("in_crz_500m", False))
+
+        # Deterministic baseline terrain estimate when DEM raster is absent
+        seed = int(hashlib.md5(f"{village_name.strip().title()}_{str(survey_number).strip()}".encode()).hexdigest()[:6], 16)
+        elev = round(6.0 + (seed % 14), 1) if (in_crz_500 or in_30m) else round(22.0 + (seed % 32), 1)
+        slope = round(0.6 + (seed % 12) / 10.0, 1) if (in_30m or in_crz_200) else round(1.5 + (seed % 22) / 10.0, 1)
+        twi = round(10.5 + (seed % 25) / 10.0, 1) if (dist_water == 0 or in_30m) else round(5.2 + (seed % 28) / 10.0, 1)
+
+        if in_crz_200:
+            crz_zone = "CRZ No-Development Zone (0-200m from HTL)"
+            crz_applicable = True
+        elif in_crz_500:
+            crz_zone = "CRZ Coastal Setback Zone (200-500m from HTL)"
+            crz_applicable = True
         else:
-            elev = round(32.0 + (seed % 35), 1)
-            slope = round(1.5 + (seed % 20) / 10.0, 1)
-            dist_water = round(150.0 + (seed % 400), 1)
-            twi = round(6.0 + (seed % 25) / 10.0, 1)
-            
-            return {
-                "elevation_meters": elev,
-                "slope_percentage": slope,
-                "catchment_drainage_type": "Stable Natural Overland Runoff",
-                "topographic_wetness_index": twi,
-                "distance_to_waterbody_meters": dist_water,
-                "flood_hazard_category": "Low to Moderate Flood Susceptibility",
-                "climate_risk_score": 18.0,
-                "risk_level": "Low Risk"
-            }
+            crz_zone = "Outside CRZ"
+            crz_applicable = False
+
+        if dist_water == 0.0:
+            score = 95.0
+            risk_level = "Critical Risk"
+            category = "Prohibited Blue Zone (Inland Waterbody / Tank / River)"
+            drainage = "Active Waterbody / Drainage Channel"
+        elif in_9m:
+            score = 90.0
+            risk_level = "Critical Risk"
+            category = "Critical Flood Risk (9m Canal/Channel Statutory Buffer Violation)"
+            drainage = "Immediate Canal / Nala Bank Fringe"
+        elif in_30m or dist_water < 30.0:
+            score = 84.0
+            risk_level = "High Risk"
+            category = "High Flood Risk (30m Statutory Stream/Nala Buffer Encroachment)"
+            drainage = "Low-lying Natural Stormwater Inflow Basin"
+        elif in_crz_200:
+            score = 88.0
+            risk_level = "Critical Risk"
+            category = "CRZ-NDZ Coastal Hazard (0-200m Bay of Bengal HTL)"
+            drainage = "Coastal Intertidal / High-Tide Zone"
+        elif in_crz_500:
+            score = 52.0
+            risk_level = "Moderate Risk"
+            category = "Coastal Regulation Zone (200-500m CRZ Clearance Required)"
+            drainage = "Coastal Sandy Plain"
+        elif dist_water < 100.0:
+            score = 26.0
+            risk_level = "Low to Moderate Risk"
+            category = "Adjacent to Waterbody (30m-100m Fringe)"
+            drainage = "Moderate Overland Runoff"
+        else:
+            score = 14.0
+            risk_level = "Low Risk"
+            category = "Low Flood Susceptibility (Clear of 30m Water & 500m CRZ Buffers)"
+            drainage = "Stable Natural Overland Runoff"
+
+        return {
+            "elevation_meters": elev,
+            "slope_percentage": slope,
+            "catchment_drainage_type": drainage,
+            "topographic_wetness_index": twi,
+            "distance_to_waterbody_meters": round(dist_water, 1),
+            "flood_hazard_category": category,
+            "climate_risk_score": score,
+            "risk_level": risk_level,
+            "crz_applicable": crz_applicable,
+            "crz_zone": crz_zone,
+            "distance_to_coast_meters": dist_sea,
+            "in_9m_buffer": in_9m,
+            "in_30m_buffer": in_30m or dist_water < 30.0,
+        }

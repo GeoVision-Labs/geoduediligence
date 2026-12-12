@@ -42,9 +42,9 @@ def get_tile_stats():
 
     return {
         "status": "healthy",
-        "engine": "GeoDueDiligence Spatial Grid Hash Vector Engine",
-        "region": "Visakhapatnam Metropolitan Region Development Authority (VMRDA)",
-        "jurisdiction_area_km2": 7328,
+        "engine": "GeoDueDiligence Spatial Grid + STRtree Vector Engine",
+        "region": "VMRDA Master Plan 2041 — Part 1 (Payakaraopeta / Nakkapalle / S.Rayavaram)",
+        "sheet_part": "Part 1 of 6",
         "indexed_parcels": len(tile_service.parcels_list),
         "spatial_grid_cells": len(tile_service.spatial_grid),
         "in_memory_cached_tiles": len(tile_service._tile_cache),
@@ -54,7 +54,7 @@ def get_tile_stats():
             "size_bytes": pmtiles_sz,
             "size_mb": round(pmtiles_sz / (1024 * 1024), 2),
             "spec_version": 3,
-            "min_zoom": 12,
+            "min_zoom": 11,
             "max_zoom": 14
         },
         "supported_layers": [
@@ -62,6 +62,11 @@ def get_tile_stats():
             "cadastral_parcels",
             "vmrda_zoning",
             "water_buffers",
+            "restricted_zones",
+            "roads",
+            "road_widening_buffers",
+            "railways",
+            "admin_boundaries",
             "public.cadastral_parcels",
             "public.vmrda_zoning_2041"
         ],
