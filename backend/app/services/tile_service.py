@@ -28,7 +28,7 @@ class VectorTileService:
     """
 
     GRID_CELL_SIZE = 0.01  # ~1.1 km spatial partitioning bin
-    VMRDA_BOUNDS = (82.30, 17.25, 82.92, 17.65)  # Part 1 extent (WGS84)
+    VMRDA_BOUNDS = (82.30, 17.15, 84.05, 18.60)  # Full 6-sheet VMRDA extent (WGS84)
 
     def __init__(self, data_dir: Optional[str] = None):
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__))))
@@ -66,8 +66,7 @@ class VectorTileService:
                 "is_unauthorized": p["is_unauthorized"],
                 "has_lp": p["has_lp"],
                 "lp_number": p["lp_number"],
-                "point_wkt": p["point_wkt"],
-                "polygon_wkt": p["polygon_wkt"],
+                "polygon_wgs": p["polygon_wgs"],
             }
             self.parcels_list.append(parcel)
             gx = math.floor(parcel["longitude"] / self.GRID_CELL_SIZE)
@@ -75,7 +74,7 @@ class VectorTileService:
             self.spatial_grid.setdefault((gx, gy), []).append(parcel)
 
         logger.info(
-            f"Indexed {len(self.parcels_list)} Part 1 cadastral parcels across {len(self.spatial_grid)} spatial grid bins."
+            f"Indexed {len(self.parcels_list)} VMRDA cadastral parcels across {len(self.spatial_grid)} spatial grid bins."
         )
 
     def get_tile(
@@ -114,7 +113,7 @@ class VectorTileService:
                     for gy in range(min_gy, max_gy + 1):
                         for p in self.spatial_grid.get((gx, gy), []):
                             if bbox.west <= p["longitude"] <= bbox.east and bbox.south <= p["latitude"] <= bbox.north:
-                                geom_wkt = p["polygon_wkt"] if z >= 14 else p["point_wkt"]
+                                geom_wkt = p["polygon_wgs"].wkt if z >= 14 else f"POINT ({p['longitude']} {p['latitude']})"
                                 parcel_features.append({
                                     "geometry": geom_wkt,
                                     "properties": {
@@ -224,16 +223,16 @@ class VectorTileService:
         clean_base = base_url.rstrip("/")
         return {
             "tilejson": "3.0.0",
-            "name": "VMRDA Master Plan 2041 (Part 1) Vector Tiles",
-            "description": "Vector tile service covering 14,367 Part 1 cadastral parcels & 7 Master Plan spatial layers",
-            "version": "2.0.0",
-            "attribution": "&copy; VMRDA 2041 Master Plan (Part 1) & GeoDueDiligence",
+            "name": "VMRDA Master Plan 2041 (Sheets P1-P6) Vector Tiles",
+            "description": f"Vector tile service covering {len(self.parcels_list):,} VMRDA cadastral parcels & 7 Master Plan spatial layers across 7,328 km²",
+            "version": "2.1.0",
+            "attribution": "&copy; VMRDA 2041 Master Plan (P1-P6) & GeoDueDiligence",
             "scheme": "xyz",
             "tiles": [f"{clean_base}/api/v1/tiles/all/{{z}}/{{x}}/{{y}}.pbf"],
             "minzoom": 10,
             "maxzoom": 17,
             "bounds": list(self.VMRDA_BOUNDS),
-            "center": [82.68, 17.42, 13],
+            "center": [83.20, 17.78, 11],
             "vector_layers": [
                 {
                     "id": "cadastral_parcels",

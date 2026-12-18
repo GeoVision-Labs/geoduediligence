@@ -23,6 +23,7 @@ const ZONE_COLORS: Record<string, string> = {
   'WZ-1': '#38bdf8',
   'BZ-1': '#a16207',
   'ESZ-1': '#16a34a',
+  'SP-1': '#1e3a8a',
 };
 
 export const MapView: React.FC<MapViewProps> = ({
@@ -37,7 +38,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const highlightLayerRef = useRef<any>(null);
 
   const [currentBasemap, setCurrentBasemap] = useState<BasemapMode>('street');
-  const [currentZoom, setCurrentZoom] = useState<number>(13);
+  const [currentZoom, setCurrentZoom] = useState<number>(11);
   const [showBasemapMenu, setShowBasemapMenu] = useState(false);
   const [showLayerMenu, setShowLayerMenu] = useState(false);
 
@@ -54,10 +55,10 @@ export const MapView: React.FC<MapViewProps> = ({
     const L = (window as any).L;
     if (!mapContainerRef.current || mapInstanceRef.current || !L) return;
 
-    // Initialize Leaflet Map centered on VMRDA Master Plan 2041 Part 1 (Nakkapalle / Kagitha / Payakaraopeta)
+    // Initialize Leaflet Map centered on full VMRDA Master Plan 2041 region (P1 - P6)
     const map = L.map(mapContainerRef.current, {
-      center: [17.432, 82.665],
-      zoom: 13,
+      center: [17.78, 83.20],
+      zoom: 11,
       zoomControl: false,
     });
     mapInstanceRef.current = map;
@@ -388,7 +389,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [auditResult]);
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
+    <div className="relative w-full h-full min-h-[280px] overflow-hidden">
       <div ref={mapContainerRef} className="w-full h-full z-0" />
 
       {/* Floating Basemap & Layer Control Dock (Top Left) */}
@@ -399,7 +400,9 @@ export const MapView: React.FC<MapViewProps> = ({
               setShowBasemapMenu(!showBasemapMenu);
               setShowLayerMenu(false);
             }}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+            aria-expanded={showBasemapMenu}
+            aria-label="Choose map base layer"
+            className={`min-h-10 px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${
               showBasemapMenu ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
@@ -412,7 +415,9 @@ export const MapView: React.FC<MapViewProps> = ({
               setShowLayerMenu(!showLayerMenu);
               setShowBasemapMenu(false);
             }}
-            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 transition ${
+            aria-expanded={showLayerMenu}
+            aria-label="Toggle map layers"
+            className={`min-h-10 px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${
               showLayerMenu ? 'bg-sky-600 text-white' : 'text-slate-300 hover:bg-slate-800'
             }`}
           >
@@ -452,8 +457,8 @@ export const MapView: React.FC<MapViewProps> = ({
 
         {showLayerMenu && (
           <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur shadow-2xl w-64 flex flex-col gap-1.5 text-xs">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-1">
-              VMRDA 2041 Part 1 Live Layers
+            <span className="text-xs font-semibold text-slate-300 tracking-wide px-1">
+              Map layers · VMRDA 2041 Part 1
             </span>
 
             {[
@@ -464,7 +469,7 @@ export const MapView: React.FC<MapViewProps> = ({
               { key: 'roads', label: 'Roads, Widening & Railways', dot: 'bg-orange-400', text: 'text-orange-500' },
               { key: 'boundaries', label: 'Admin Boundaries (Village/Mandal)', dot: 'bg-indigo-400', text: 'text-indigo-500' },
             ].map(({ key, label, dot, text }) => (
-              <label key={key} className="flex items-center gap-2 px-1 py-1 cursor-pointer text-slate-300 hover:text-white">
+              <label key={key} className="flex min-h-10 items-center gap-2 px-1 py-1 cursor-pointer text-sm text-slate-200 hover:text-white">
                 <input
                   type="checkbox"
                   checked={layers[key as keyof typeof layers]}
@@ -482,7 +487,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* Zoom Level Toast (Bottom Left) */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-3">
         <div className="bg-slate-950/80 border border-slate-800/80 rounded-md px-3 py-1.5 backdrop-blur text-xs flex items-center gap-2 shadow-lg">
-          <span className="text-[10px] uppercase font-bold text-slate-500">Zoom:</span>
+          <span className="text-xs uppercase font-bold text-slate-300">Zoom:</span>
           <span className="font-mono text-slate-200 font-bold">{currentZoom}</span>
           <span className="text-slate-600">|</span>
           {currentZoom >= 14 ? (
@@ -491,7 +496,7 @@ export const MapView: React.FC<MapViewProps> = ({
               Part 1 Vector Cadastre Active
             </span>
           ) : (
-            <span className="text-slate-400">
+            <span className="hidden sm:inline text-slate-300">
               Zoom to <b className="text-sky-300">z14+</b> for individual survey polygons
             </span>
           )}

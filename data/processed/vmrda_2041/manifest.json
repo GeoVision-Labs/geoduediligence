@@ -1,0 +1,73 @@
+{
+  "sheets": [
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6"
+  ],
+  "layers": {
+    "vmrda_zoning_all.geojson": {
+      "features": 77,
+      "size_mb": 81.96
+    },
+    "vmrda_water_buffers_all.geojson": {
+      "features": 30,
+      "size_mb": 62.08
+    },
+    "vmrda_restricted_all.geojson": {
+      "features": 35,
+      "size_mb": 19.64
+    },
+    "vmrda_roads_all.geojson": {
+      "features": 6398,
+      "size_mb": 2.82
+    },
+    "vmrda_road_buffers_all.geojson": {
+      "features": 72,
+      "size_mb": 2.4
+    },
+    "vmrda_railways_all.geojson": {
+      "features": 334,
+      "size_mb": 0.15
+    },
+    "vmrda_admin_boundaries_all.geojson": {
+      "features": 26752,
+      "size_mb": 8.75
+    }
+  },
+  "parcels_by_sheet": {
+    "p1": {
+      "path": "Output/vmrda_sheets/p1/parcels.geojson",
+      "count": 14367,
+      "size_mb": 32.46
+    },
+    "p2": {
+      "path": "Output/vmrda_sheets/p2/parcels.geojson",
+      "count": 33185,
+      "size_mb": 168.91
+    },
+    "p3": {
+      "path": "Output/vmrda_sheets/p3/parcels.geojson",
+      "count": 30521,
+      "size_mb": 103.01
+    },
+    "p4": {
+      "path": "Output/vmrda_sheets/p4/parcels.geojson",
+      "count": 59109,
+      "size_mb": 123.48
+    },
+    "p5": {
+      "path": "Output/vmrda_sheets/p5/parcels.geojson",
+      "count": 15381,
+      "size_mb": 67.81
+    },
+    "p6": {
+      "path": "Output/vmrda_sheets/p6/parcels.geojson",
+      "count": 7956,
+      "size_mb": 32.5
+    }
+  },
+  "total_parcels": 160519
+}

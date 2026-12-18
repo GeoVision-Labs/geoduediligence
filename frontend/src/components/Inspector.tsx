@@ -21,12 +21,15 @@ interface InspectorProps {
   auditResult: AuditResult | null;
   onAuditScenario: (village: string, survey: string) => void;
   onOpenLoanSimulator: () => void;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 export const Inspector: React.FC<InspectorProps> = ({
   auditResult,
   onAuditScenario,
   onOpenLoanSimulator,
+  onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<'masterplan' | 'sec22a' | 'layout' | 'environment' | 'loan' | 'telemetry'>('masterplan');
 
@@ -47,7 +50,7 @@ export const Inspector: React.FC<InspectorProps> = ({
 
   if (!auditResult) {
     return (
-      <div className="h-full flex flex-col bg-slate-950 border-l border-slate-800/80 overflow-y-auto p-5 select-none">
+      <div className="h-full flex flex-col bg-slate-950 border-l border-slate-800/80 overflow-y-auto p-5">
         {/* Institutional Overview Header */}
         <div className="mb-6">
           <div className="flex items-center gap-2 mb-1.5">
@@ -189,14 +192,16 @@ export const Inspector: React.FC<InspectorProps> = ({
   const gradeBg = isClear ? 'bg-emerald-500/10 border-emerald-500/30' : isProhibited ? 'bg-rose-500/10 border-rose-500/30' : 'bg-amber-500/10 border-amber-500/30';
 
   return (
-    <div className="h-full flex flex-col bg-slate-950 border-l border-slate-800/80 overflow-hidden select-none">
+    <div className="h-full w-full flex flex-col bg-slate-950 border-l border-slate-800/80 overflow-hidden">
       {/* Top Header Card */}
-      <div className="p-4 border-b border-slate-800/80 bg-slate-900/50">
+      <div className="max-h-[58dvh] md:max-h-[68%] shrink-0 overflow-y-auto p-4 border-b border-slate-800/80 bg-slate-900/50">
+        <div className="mb-3 flex items-center justify-between md:hidden"><span className="text-xs font-semibold text-slate-300">Audit details</span><button type="button" onClick={onClose} aria-label="Close audit details" className="rounded-md p-2 text-slate-300 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400">Close</button></div>
+        {auditResult.is_demo && <div role="status" className="mb-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-xs leading-relaxed text-amber-100"><strong>Demo result:</strong> Live verification was unavailable. This locally generated sample is illustrative and is not verified registry data.</div>}
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                Audit Dossier #{auditResult.report_id || 'GDD-LIVE'}
+              <span className="text-xs font-bold text-slate-300 tracking-wide">
+                {auditResult.is_demo ? 'Sample audit' : 'Verified audit'} · #{auditResult.report_id || 'GDD-LIVE'}
               </span>
               <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-300">
                 {auditResult.execution_time_ms ? `${auditResult.execution_time_ms.toFixed(1)} ms` : '< 1ms MVT'}
@@ -219,13 +224,19 @@ export const Inspector: React.FC<InspectorProps> = ({
           </div>
         </div>
 
+        <div className={`mt-3 rounded-lg border px-3 py-2.5 ${gradeBg}`} role="status">
+          <div className="flex items-center justify-between gap-2"><span className={`text-sm font-bold ${gradeColor}`}>{auditResult.legal_status === 'PROHIBITED' ? 'Prohibited' : auditResult.legal_status === 'CONDITIONAL' ? 'Conditional review' : 'No major flags found'}</span><span className="text-xs font-semibold text-slate-200">{auditResult.legal_status}</span></div>
+          <p className="mt-1 text-sm leading-relaxed text-slate-200">{auditResult.executive_summary}</p>
+          {!!auditResult.critical_violations?.length && <p className="mt-2 text-xs font-semibold text-rose-200">Key finding: {auditResult.critical_violations[0]}</p>}
+        </div>
+
         {/* Risk Score Progress Bar */}
         <div className="mt-3.5 pt-3 border-t border-slate-800/60">
           <div className="flex items-center justify-between text-xs mb-1">
-            <span className="font-semibold text-slate-300">Composite Risk Score</span>
+            <span className="font-semibold text-slate-200">Risk score <span className="font-normal text-slate-400">(higher means more review risk)</span></span>
             <span className="font-mono font-bold text-white">{auditResult.composite_risk_score} / 100</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden" role="meter" aria-label="Parcel risk score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0, Math.min(100, auditResult.composite_risk_score))}>
             <div
               className={`h-full transition-all duration-500 ${
                 isClear ? 'bg-emerald-500' : isProhibited ? 'bg-rose-500' : 'bg-amber-500'

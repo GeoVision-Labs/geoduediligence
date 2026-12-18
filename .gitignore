@@ -40,12 +40,14 @@ venv.bak/
 *.swp
 *.swo
 
-# Large raw raster files exceeding GitHub's 100MB limit
-# final.tif is ~188MB (Full VMRDA regional composite raster).
-# Processed indexed data is safely stored in data/processed/
+# Large raw raster files and generated regional GIS outputs exceeding GitHub limits
 final.tif
 *.tif
 *.tiff
+Output/
+output-20261215T174913Z-1-001/
+data/processed/vmrda_2041/*.geojson
+data/processed/vmrda_2041/*.pkl
 
 # Temporary diagnostic artifacts
 *.log

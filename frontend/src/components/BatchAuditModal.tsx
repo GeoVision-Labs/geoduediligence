@@ -32,36 +32,37 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-      <div className="bg-slate-950 border border-slate-800 rounded-xl max-w-2xl w-full p-6 shadow-2xl relative">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-4">
+      <div role="dialog" aria-modal="true" aria-labelledby="batch-title" className="bg-slate-950 border border-slate-700 rounded-xl max-w-2xl w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 shadow-2xl relative">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 text-slate-400 hover:text-white transition"
+          aria-label="Close batch audit dialog"
+          className="absolute top-3 right-3 min-h-10 min-w-10 flex items-center justify-center rounded text-slate-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 transition"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-2.5 mb-1">
           <FileText className="w-5 h-5 text-indigo-400" />
-          <h2 className="text-base font-bold text-white">B2B Portfolio Underwriting (Batch CSV)</h2>
+          <h2 id="batch-title" className="text-base font-bold text-white">B2B Portfolio Underwriting (Batch CSV)</h2>
         </div>
         <p className="text-xs text-slate-400 mb-5">
           Bulk screen up to 500 survey parcels simultaneously across VMRDA Master Plan & Section 22A registries.
         </p>
 
         {/* Upload Zone */}
-        <div className="border-2 border-dashed border-slate-800 hover:border-slate-700 rounded-lg p-6 text-center cursor-pointer transition mb-4 bg-slate-900/40">
+        <div className="border-2 border-dashed border-slate-700 rounded-lg p-6 text-center mb-4 bg-slate-900/40">
           <Upload className="w-8 h-8 text-slate-500 mx-auto mb-2" />
-          <div className="text-xs font-semibold text-slate-300">Drop portfolio CSV or XLSX file here</div>
-          <div className="text-[10px] text-slate-500 mt-1">Columns required: District, Mandal, Village, Survey_Number</div>
+          <div className="text-sm font-semibold text-slate-200">Portfolio upload is not available in this demo</div>
+          <div className="text-xs text-slate-400 mt-1">Use the benchmark sample below to explore the batch results layout.</div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <span className="text-xs text-slate-400">Or simulate with Nakkapalle / Kagitha Part 1 demo batch:</span>
           <button
             onClick={handleRunSampleBatch}
             disabled={isRunning}
-            className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 text-white font-semibold text-xs transition flex items-center gap-1.5 shadow-md shadow-indigo-600/30"
+            className="min-h-10 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 text-white font-semibold text-sm transition flex items-center gap-1.5 shadow-md shadow-indigo-600/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
           >
             {isRunning && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
             <span>Run Benchmark Batch (5 Assets)</span>
@@ -69,6 +70,7 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
         </div>
 
         {/* Results List */}
+        {results && <p role="status" className="mb-2 text-xs text-amber-200">Sample benchmark results for demonstration only.</p>}
         {results && (
           <div className="border border-slate-800 rounded-lg overflow-hidden bg-slate-900/60 max-h-60 overflow-y-auto">
             <table className="w-full text-left text-xs">

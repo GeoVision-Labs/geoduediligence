@@ -8,25 +8,23 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
   return (
-    <header className="h-14 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-5 flex items-center justify-between sticky top-0 z-40 select-none">
+    <header className="min-h-14 border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-5 py-2 flex items-center justify-between gap-3 sticky top-0 z-40">
       {/* Brand & Identity */}
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 p-0.5 flex items-center justify-center shadow-lg shadow-sky-500/10 border border-sky-400/30">
           <ShieldCheck className="w-5 h-5 text-white" />
         </div>
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-base font-extrabold tracking-tight text-white font-sans">
+            <span className="text-sm sm:text-base font-extrabold tracking-tight text-white font-sans whitespace-nowrap">
               GeoDueDiligence<span className="text-sky-400">.ai</span>
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20 tracking-wider uppercase">
+            <span className="hidden sm:inline px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/20 tracking-wider uppercase">
               VMRDA 2041 • Part 1
             </span>
           </div>
-          <p className="text-[11px] text-slate-400 flex items-center gap-1.5 font-medium">
-            <span>Autonomous Land Intelligence & Title Verification</span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-300">Part 1 Sheet (Anakapalli Corridor)</span>
+          <p className="hidden sm:flex text-xs text-slate-300 items-center gap-1.5 font-medium">
+            <span>Land intelligence & title verification</span>
           </p>
         </div>
       </div>
@@ -54,17 +52,17 @@ export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
       <div className="flex items-center gap-2.5">
         <button
           onClick={onOpenBatch}
-          className="px-3 py-1.5 rounded-md bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium text-xs transition-all flex items-center gap-1.5 shadow-sm active:scale-95"
+          className="min-h-10 px-2.5 sm:px-3 rounded-md bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-200 border border-indigo-500/40 font-medium text-xs transition-all flex items-center gap-1.5 shadow-sm active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
         >
           <FileSpreadsheet className="w-3.5 h-3.5 text-indigo-400" />
-          <span>Batch Portfolio Audit</span>
+          <span className="hidden sm:inline">Batch Audit</span><span className="sm:hidden">Batch</span>
         </button>
 
         <a
           href="/docs"
           target="_blank"
           rel="noreferrer"
-          className="px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 font-medium text-xs transition-all flex items-center gap-1.5"
+          className="min-h-10 px-2.5 sm:px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-medium text-xs transition-all flex items-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
         >
           <FileCode className="w-3.5 h-3.5 text-slate-400" />
           <span className="hidden sm:inline">API Reference</span>

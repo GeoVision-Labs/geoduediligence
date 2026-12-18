@@ -14,6 +14,7 @@ export const App: React.FC = () => {
   const [auditResult, setAuditResult] = useState<AuditResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [isBatchOpen, setIsBatchOpen] = useState<boolean>(false);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
 
   useEffect(() => {
     api.getVillages().then((data) => {
@@ -28,7 +29,9 @@ export const App: React.FC = () => {
     setLoading(true);
     try {
       const result = await api.auditParcel(village, survey);
+      result.is_demo = false;
       setAuditResult(result);
+      setInspectorOpen(true);
     } catch (err) {
       console.error('Audit failed, generating baseline fallback data:', err);
       // Fallback baseline audit result if offline
@@ -52,6 +55,7 @@ export const App: React.FC = () => {
             : 'CLEAN TITLE: Sanctioned under VMRDA LP 72/2021 with clear Residential R-1 Master Plan zoning compliance.',
         ltv_cap_pct: survey === '81' ? 0 : survey === '64' ? 40 : 75,
         legal_status: survey === '81' ? 'PROHIBITED' : survey === '64' ? 'CONDITIONAL' : 'CLEAR',
+        is_demo: true,
         pillars: {
           master_plan: {
             zone: 'Residential (R-1)',
@@ -96,13 +100,14 @@ export const App: React.FC = () => {
           sha256_hash: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
         },
       });
+      setInspectorOpen(true);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex flex-col h-dvh min-h-0 w-full overflow-hidden bg-slate-950 text-slate-100">
       {/* Top Header */}
       <Header
         onOpenBatch={() => setIsBatchOpen(true)}
@@ -121,7 +126,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Workspace (Map Viewport + Right Inspector Panel) */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left / Center Map Viewport */}
         <div className="flex-1 relative">
           <MapView
@@ -136,9 +141,10 @@ export const App: React.FC = () => {
         </div>
 
         {/* Right Inspector Drawer (420px width) */}
-        <div className="w-[440px] shrink-0 h-full">
+        <div className={`${inspectorOpen ? 'flex' : 'hidden'} absolute inset-0 z-30 md:static md:z-auto md:flex md:w-[min(38vw,440px)] md:min-w-[360px] md:shrink-0 md:h-full`}>
           <Inspector
             auditResult={auditResult}
+            onClose={() => setInspectorOpen(false)}
             onAuditScenario={(village, survey) => {
               setSelectedVillage(village);
               setSurveyNumber(survey);
@@ -149,6 +155,9 @@ export const App: React.FC = () => {
             }}
           />
         </div>
+        <button type="button" onClick={() => setInspectorOpen(true)} className="md:hidden absolute bottom-4 right-4 z-20 rounded-full bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300">
+          {auditResult ? 'Open audit results' : 'Coverage details'}
+        </button>
       </div>
 
       {/* Batch Portfolio Modal */}

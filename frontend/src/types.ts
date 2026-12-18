@@ -13,6 +13,8 @@ export interface AuditResult {
   executive_summary: string;
   ltv_cap_pct: number;
   legal_status: 'CLEAR' | 'PROHIBITED' | 'CONDITIONAL';
+  /** True when the interface is showing locally generated sample data. */
+  is_demo?: boolean;
   pillars: {
     master_plan: {
       zone: string;

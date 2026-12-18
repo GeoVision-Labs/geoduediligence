@@ -9,6 +9,7 @@ Loads all verified layers from Output/newp1parcels/ once in memory and exposes:
 import json
 import logging
 import os
+import pickle
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -75,6 +76,10 @@ ZONE_RULES: Dict[str, Dict[str, Any]] = {
     "ESZ-1": {
         "permitted_uses": ["Eco-Sensitive Biodiversity Buffer", "Green Conservation"],
         "restricted_uses": ["All Polluting or High-Density Development"],
+    },
+    "SP-1": {
+        "permitted_uses": ["Special Area / Defense / Port Infrastructure"],
+        "restricted_uses": ["Private Residential / Commercial Development"],
     },
 }
 
@@ -149,7 +154,11 @@ class Part1GeoStore:
 
     def __init__(self, data_dir: Optional[str] = None):
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-        self.data_dir = data_dir or os.path.join(base_dir, "Output", "newp1parcels")
+        merged_dir = os.path.join(base_dir, "data", "processed", "vmrda_2041")
+        self.base_dir = base_dir
+        self.is_full_region = data_dir is None and os.path.isdir(merged_dir)
+        self.data_dir = data_dir or (merged_dir if self.is_full_region else os.path.join(base_dir, "Output", "newp1parcels"))
+        self.sheets_dir = os.path.join(base_dir, "Output", "vmrda_sheets")
 
         self.loaded = False
         self.parcels: List[Dict[str, Any]] = []
@@ -192,8 +201,11 @@ class Part1GeoStore:
                 continue
             clean_props = props_fn(props) if props_fn else dict(props)
             raw_geom = shape(feat["geometry"])
-            for part in _explode_geoms(raw_geom):
-                part = _clean(part)
+            wgs_parts = _explode_geoms(raw_geom)
+            utm_parts = _explode_geoms(to_utm_fast(raw_geom)) if build_utm else [None] * len(wgs_parts)
+            for idx_p, part in enumerate(wgs_parts):
+                if simplify_low:
+                    part = _clean(part)
                 if part is None or part.is_empty:
                     continue
                 is_poly = part.geom_type in ("Polygon", "MultiPolygon")
@@ -211,7 +223,8 @@ class Part1GeoStore:
                         rec["z10"] = part
                         rec["z12"] = part
                 if build_utm:
-                    rec["utm"] = _clean(to_utm_fast(part))
+                    u_part = utm_parts[idx_p] if idx_p < len(utm_parts) else to_utm_fast(part)
+                    rec["utm"] = _clean(u_part) if simplify_low else u_part
                 records.append(rec)
         return IndexedLayer(filename, records, build_utm=build_utm)
 
@@ -221,10 +234,35 @@ class Part1GeoStore:
             logger.warning(f"Part 1 GeoJSON directory not found: {self.data_dir}")
             return
 
+        full_cache_pkl = os.path.join(self.data_dir, "geo_store_cache.pkl") if self.is_full_region else None
+        if full_cache_pkl and os.path.exists(full_cache_pkl):
+            with open(full_cache_pkl, "rb") as f:
+                cached = pickle.load(f)
+            for attr, (lname, recs, butm) in cached["layers"].items():
+                setattr(self, attr, IndexedLayer(lname, recs, build_utm=butm) if recs is not None else None)
+            self.parcels = cached["parcels"]
+            self.parcels_by_village = cached["parcels_by_village"]
+            self.villages_summary = cached["villages_summary"]
+            self.loaded = True
+            logger.info(
+                f"GeoStore loaded from binary cache in {time.time() - t0:.2f}s: {len(self.parcels)} parcels."
+            )
+            return
+
+        zoning_file = "vmrda_zoning_all.geojson" if self.is_full_region else "vmrda_zoning.geojson"
+        water_file = "vmrda_water_buffers_all.geojson" if self.is_full_region else "water_and_buffers.geojson"
+        rest_file = "vmrda_restricted_all.geojson" if self.is_full_region else "restricted_zones.geojson"
+        roads_file = "vmrda_roads_all.geojson" if self.is_full_region else "roads.geojson"
+        widen_file = "vmrda_road_buffers_all.geojson" if self.is_full_region else "road_widening_buffers.geojson"
+        rail_file = "vmrda_railways_all.geojson" if self.is_full_region else "railways.geojson"
+        admin_file = "vmrda_admin_boundaries_all.geojson" if self.is_full_region else "admin_boundaries.geojson"
+
         # 1. Zoning (exploded polygon parts for <1ms tile clipping + metric intersection)
+        simplify_tiles = not self.is_full_region
         self.zoning_layer = self._build_layer(
-            "vmrda_zoning.geojson",
+            zoning_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "zone_code": p.get("zone_code", "GEN-1"),
                 "zone_name": p.get("zone_name", "General"),
@@ -236,8 +274,9 @@ class Part1GeoStore:
 
         # 2. Water & CRZ buffers
         self.water_layer = self._build_layer(
-            "water_and_buffers.geojson",
+            water_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "layer_type": p.get("layer_type", "waterbody"),
                 "buffer_name": p.get("regulation", p.get("layer_type", "")),
@@ -250,8 +289,9 @@ class Part1GeoStore:
 
         # 3. Restricted / Protected zones
         self.restricted_layer = self._build_layer(
-            "restricted_zones.geojson",
+            rest_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "restriction_type": p.get("restriction_type", "restricted"),
                 "landuse": p.get("landuse", ""),
@@ -262,8 +302,9 @@ class Part1GeoStore:
 
         # 4. Roads (centerlines + unparcelled road/open polygons)
         self.roads_layer = self._build_layer(
-            "roads.geojson",
+            roads_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "road_class": p.get("road_class", "road"),
                 "legend_label": p.get("legend_label", ""),
@@ -274,20 +315,22 @@ class Part1GeoStore:
 
         # 5. Road Widening Corridors & Markers
         self.widening_layer = self._build_layer(
-            "road_widening_buffers.geojson",
+            widen_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "feature_role": p.get("feature_role", "widening_corridor"),
                 "row_width_m": int(p["row_width_m"]) if p.get("row_width_m") is not None else int(p.get("nearest_row_width_m") or 0),
-                "half_row_m": float(p.get("half_row_m") or 0.0),
+                "half_row_m": float(p.get("half_row_m") or p.get("half_row_buffer_m") or 0.0),
                 "regulation": p.get("regulation", p.get("legend_label", "")),
             },
         )
 
         # 6. Railways
         self.railways_layer = self._build_layer(
-            "railways.geojson",
+            rail_file,
             build_utm=True,
+            simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "rail_id": p.get("rail_id", ""),
                 "rail_class": p.get("rail_class", "broad_gauge_main_line"),
@@ -297,14 +340,24 @@ class Part1GeoStore:
             },
         )
 
-        # 7. Administrative Boundaries (keep continuous lines + polygonized villages/mandals for clean MVT)
+        # 7. Administrative Boundaries (keep continuous lines + polygonized villages/mandals + regional boundaries)
         self.admin_layer = self._build_layer(
-            "admin_boundaries.geojson",
+            admin_file,
             build_utm=False,
+            simplify_low=simplify_tiles,
             keep_fn=lambda p: (
                 p.get("feature_type") == "admin_polygon"
                 or p.get("stroke_role") in ("continuous_halo", "continuous_line", "dashed_line")
-                or p.get("boundary_type") == "vmrda_boundary"
+                or p.get("boundary_type") in (
+                    "vmrda_boundary",
+                    "district_boundary",
+                    "mandal_boundary",
+                    "village_boundary",
+                    "municipal_boundary",
+                    "baia_influence_boundary",
+                    "mandal_or_special_boundary",
+                    "district_or_corridor_boundary",
+                )
             ),
             props_fn=lambda p: {
                 "feature_type": p.get("feature_type", "boundary_line"),
@@ -316,7 +369,7 @@ class Part1GeoStore:
             },
         )
 
-        # 8. Cadastral Parcels (14,367 real polygons, enriched from polygonized admin village boundaries)
+        # 8. Cadastral Parcels (all 6 sheets when full region is available, else Part 1)
         village_polys = []
         if self.admin_layer:
             for rec_a in self.admin_layer.records:
@@ -324,8 +377,25 @@ class Part1GeoStore:
                     village_polys.append((rec_a["wgs"], rec_a["props"]["village_name"], rec_a["props"].get("mandal_name", "Nakkapalle")))
         v_poly_tree = STRtree([vp[0] for vp in village_polys]) if village_polys else None
 
-        parcels_gj = self._load_json("parcels.geojson")
-        if parcels_gj:
+        parcel_sources = []
+        if self.is_full_region and os.path.isdir(self.sheets_dir):
+            for i in range(1, 7):
+                sp = os.path.join(self.sheets_dir, f"p{i}", "parcels.geojson")
+                if os.path.exists(sp):
+                    parcel_sources.append((f"p{i}", sp))
+        else:
+            sp = os.path.join(self.data_dir, "parcels.geojson")
+            if os.path.exists(sp):
+                parcel_sources.append(("p1", sp))
+
+        cache_pkl = os.path.join(self.data_dir, "parcels_cache.pkl") if self.is_full_region else None
+        if cache_pkl and os.path.exists(cache_pkl):
+            with open(cache_pkl, "rb") as f:
+                cached = pickle.load(f)
+            self.parcels = cached["parcels"]
+            self.parcels_by_village = cached["parcels_by_village"]
+            self.villages_summary = cached["villages_summary"]
+        elif parcel_sources:
             zone_code_map = {
                 "Agriculture Use Zone": "AG-1",
                 "Residential Use Zone": "R-1",
@@ -339,64 +409,75 @@ class Part1GeoStore:
                 "Protected Use Zone - Blue (Water)": "WZ-1",
                 "Protected Use Zone - Hills": "BZ-1",
                 "Protected Use Zone (Eco-sensitive)": "ESZ-1",
+                "Special Area Use Zone": "SP-1",
+            }
+            sheet_defaults = {
+                "p1": ("Anakapalli", "Nakkapalle"),
+                "p2": ("Anakapalli", "Atchutapuram"),
+                "p3": ("Vizianagaram", "Kothavalasa"),
+                "p4": ("Visakhapatnam", "Anandapuram"),
+                "p5": ("Vizianagaram", "Bhogapuram"),
+                "p6": ("Visakhapatnam", "Bheemunipatnam"),
             }
             village_stats: Dict[str, Dict[str, Any]] = {}
-            for feat in parcels_gj.get("features", []):
-                p = feat.get("properties", {})
-                geom = _clean(shape(feat["geometry"]))
-                if geom is None or geom.is_empty:
-                    continue
-                centroid = geom.centroid
-                lu = p.get("landuse") or "Agriculture Use Zone"
-                zcode = zone_code_map.get(lu, "AG-1")
-                raw_v = (p.get("village") or "").strip()
-                raw_m = (p.get("mandal") or "").strip()
-                if (not raw_v or "unnamed" in raw_v.lower() or "reserve forest" in raw_v.lower()) and v_poly_tree is not None:
-                    hits = v_poly_tree.query(centroid)
-                    for hi in hits:
-                        poly_v, vn, mn = village_polys[int(hi)]
-                        if poly_v.contains(centroid):
-                            raw_v = vn
-                            if not raw_m:
-                                raw_m = mn
-                            break
-                vname = raw_v or "Unassigned (Part 1)"
-                mandal = raw_m or "Nakkapalle"
-                district = (p.get("district") or "").strip() or "Anakapalli"
-                snum = str(p.get("survey_no") or p.get("parcel_uid") or "").strip()
-                is_restricted = zcode in ("GZ-1", "WZ-1", "BZ-1", "ESZ-1")
+            for sheet_tag, sp in parcel_sources:
+                with open(sp, "r", encoding="utf-8") as f:
+                    parcels_gj = json.load(f)
+                def_dist, def_mandal = sheet_defaults.get(sheet_tag, ("Visakhapatnam", "Anandapuram"))
+                for feat in parcels_gj.get("features", []):
+                    p = feat.get("properties", {})
+                    geom = shape(feat["geometry"]) if self.is_full_region else _clean(shape(feat["geometry"]))
+                    if geom is None or geom.is_empty:
+                        continue
+                    centroid = geom.centroid
+                    lu = p.get("landuse") or "Agriculture Use Zone"
+                    zcode = zone_code_map.get(lu, p.get("zone_code") or "AG-1")
+                    raw_v = (p.get("village") or "").strip()
+                    raw_m = (p.get("mandal") or "").strip()
+                    if (not raw_v or "unnamed" in raw_v.lower() or "reserve forest" in raw_v.lower()) and v_poly_tree is not None:
+                        hits = v_poly_tree.query(centroid)
+                        for hi in hits:
+                            poly_v, vn, mn = village_polys[int(hi)]
+                            if poly_v.contains(centroid):
+                                raw_v = vn
+                                if not raw_m:
+                                    raw_m = mn
+                                break
+                    vname = raw_v or f"Unassigned ({sheet_tag.upper()})"
+                    mandal = raw_m or def_mandal
+                    district = (p.get("district") or "").strip() or def_dist
+                    snum = str(p.get("survey_no") or p.get("parcel_uid") or "").strip()
+                    is_restricted = zcode in ("GZ-1", "WZ-1", "BZ-1", "ESZ-1")
 
-                rec = {
-                    "parcel_uid": p.get("parcel_uid", ""),
-                    "survey_no": snum,
-                    "village_name": vname,
-                    "mandal": mandal,
-                    "district": district,
-                    "latitude": round(centroid.y, 7),
-                    "longitude": round(centroid.x, 7),
-                    "extent_acres": round(float(p.get("area_acres") or 0.0), 3),
-                    "area_sqm": float(p.get("area_sqm") or 0.0),
-                    "landuse": lu,
-                    "zone_code": zcode,
-                    "section_22a_prohibited": is_restricted,
-                    "is_unauthorized": False,
-                    "has_lp": "LP" in snum.upper(),
-                    "lp_number": snum if "LP" in snum.upper() else "",
-                    "polygon_wkt": geom.wkt,
-                    "point_wkt": centroid.wkt,
-                    "polygon_wgs": geom,
-                    "geojson": feat["geometry"],
-                }
-                self.parcels.append(rec)
-                if "unassigned" not in vname.lower() and "unnamed" not in vname.lower():
-                    self.parcels_by_village.setdefault(vname.lower(), []).append(rec)
-                    vs = village_stats.setdefault(
-                        vname,
-                        {"village_name": vname, "mandal": mandal, "district": district, "lats": [], "lons": [], "count": 0},
-                    )
-                    vs["lats"].append(centroid.y)
-                    vs["lons"].append(centroid.x)
-                    vs["count"] += 1
+                    rec = {
+                        "parcel_uid": p.get("parcel_uid", ""),
+                        "survey_no": snum,
+                        "village_name": vname,
+                        "mandal": mandal,
+                        "district": district,
+                        "sheet": sheet_tag,
+                        "latitude": round(centroid.y, 7),
+                        "longitude": round(centroid.x, 7),
+                        "extent_acres": round(float(p.get("area_acres") or 0.0), 3),
+                        "area_sqm": float(p.get("area_sqm") or 0.0),
+                        "landuse": lu,
+                        "zone_code": zcode,
+                        "section_22a_prohibited": is_restricted,
+                        "is_unauthorized": False,
+                        "has_lp": "LP" in snum.upper(),
+                        "lp_number": snum if "LP" in snum.upper() else "",
+                        "polygon_wgs": geom,
+                    }
+                    self.parcels.append(rec)
+                    if "unassigned" not in vname.lower() and "unnamed" not in vname.lower():
+                        self.parcels_by_village.setdefault(vname.lower(), []).append(rec)
+                        vs = village_stats.setdefault(
+                            vname,
+                            {"village_name": vname, "mandal": mandal, "district": district, "lats": [], "lons": [], "count": 0},
+                        )
+                        vs["lats"].append(centroid.y)
+                        vs["lons"].append(centroid.x)
+                        vs["count"] += 1
 
             for vname, vs in sorted(village_stats.items()):
                 self.villages_summary.append({
@@ -408,8 +489,29 @@ class Part1GeoStore:
                     "lat": round(sum(vs["lats"]) / len(vs["lats"]), 6),
                     "lng": round(sum(vs["lons"]) / len(vs["lons"]), 6),
                     "pdf_centroid": [0, 0],
-                    "source": "part1_cadastral",
+                    "source": "vmrda_2041_cadastral",
                 })
+
+            if full_cache_pkl:
+                layer_dump = {}
+                for attr, butm in [
+                    ("zoning_layer", True),
+                    ("water_layer", True),
+                    ("restricted_layer", True),
+                    ("roads_layer", True),
+                    ("widening_layer", True),
+                    ("railways_layer", True),
+                    ("admin_layer", False),
+                ]:
+                    lyr = getattr(self, attr)
+                    layer_dump[attr] = (lyr.name, lyr.records, butm) if lyr else (attr, None, butm)
+                with open(full_cache_pkl, "wb") as f:
+                    pickle.dump({
+                        "layers": layer_dump,
+                        "parcels": self.parcels,
+                        "parcels_by_village": self.parcels_by_village,
+                        "villages_summary": self.villages_summary,
+                    }, f, protocol=pickle.HIGHEST_PROTOCOL)
 
         self.loaded = True
         logger.info(
