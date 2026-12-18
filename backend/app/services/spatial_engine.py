@@ -1,5 +1,5 @@
 from typing import Dict, Any, List, Optional
-from shapely.geometry import Point
+from shapely.geometry import Point, mapping
 
 from .geo_layers import get_geo_store, ZONE_RULES
 
@@ -39,7 +39,7 @@ class SpatialEngine:
             "zone_code": rec["zone_code"],
             "section_22a_prohibited": rec["section_22a_prohibited"],
             "polygon_wgs": rec["polygon_wgs"],
-            "geojson": rec["geojson"],
+            "geojson": rec.get("geojson") or (mapping(rec["polygon_wgs"]) if rec.get("polygon_wgs") is not None else None),
         }
 
     def compute_spatial_profile(self, parcel_rec: Optional[Dict[str, Any]], lat: float, lon: float) -> Dict[str, Any]:
