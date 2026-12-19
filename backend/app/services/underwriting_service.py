@@ -34,7 +34,31 @@ class UnderwritingService:
         "atchutapuram": {"guidance": 4500000.0, "market": 11000000.0},
         "paravada": {"guidance": 4800000.0, "market": 12000000.0},
         "pendurthi": {"guidance": 7000000.0, "market": 17500000.0},
+        "nakkapalle": {"guidance": 3200000.0, "market": 8000000.0},
+        "kagitha": {"guidance": 2800000.0, "market": 7000000.0},
+        "g.jagannadhapuram": {"guidance": 2600000.0, "market": 6500000.0},
+        "payakaraopeta": {"guidance": 3800000.0, "market": 9500000.0},
+        "s.rayavaram": {"guidance": 3000000.0, "market": 7500000.0},
+        "darlapudi": {"guidance": 2900000.0, "market": 7200000.0},
+        "anakapalli": {"guidance": 5200000.0, "market": 13000000.0},
         "default": {"guidance": 3500000.0, "market": 8500000.0}
+    }
+
+    ZONE_MULTIPLIERS: Dict[str, float] = {
+        "R-1": 1.0,
+        "MUZ": 1.15,
+        "MU-1": 1.15,
+        "C-1": 1.3,
+        "IND-1": 1.1,
+        "AG-1": 0.65,
+        "PSP-1": 0.85,
+        "REC-1": 0.5,
+        "RD-1": 0.2,
+        "GZ-1": 0.25,
+        "WZ-1": 0.1,
+        "BZ-1": 0.2,
+        "ESZ-1": 0.2,
+        "SP-1": 0.8,
     }
 
     def __init__(self):
@@ -48,6 +72,27 @@ class UnderwritingService:
         if m_key in self.CORRIDOR_RATES:
             return self.CORRIDOR_RATES[m_key]
         return self.CORRIDOR_RATES["default"]
+
+    def get_valuation_benchmark(
+        self,
+        village_name: str,
+        mandal_name: str = "",
+        zone_code: str = "R-1",
+    ) -> Dict[str, Any]:
+        """Returns zone-adjusted guidance and market valuation benchmarks per acre (INR)."""
+        base = self._resolve_valuation_rates(village_name, mandal_name)
+        z_key = (zone_code or "R-1").strip().upper()
+        multiplier = self.ZONE_MULTIPLIERS.get(z_key, 1.0)
+        return {
+            "village_name": village_name,
+            "mandal_name": mandal_name,
+            "zone_code": z_key,
+            "zone_multiplier": multiplier,
+            "base_guidance_rate_per_acre_inr": base["guidance"],
+            "base_market_rate_per_acre_inr": base["market"],
+            "guidance_rate_per_acre_inr": round(base["guidance"] * multiplier, 2),
+            "market_rate_per_acre_inr": round(base["market"] * multiplier, 2),
+        }
 
     def evaluate_underwriting(
         self,
@@ -71,10 +116,20 @@ class UnderwritingService:
         dd_result: DueDiligenceResult = self.risk_engine.run_due_diligence(dd_query)
 
         # 2. Collateral Valuation Estimation
-        extent = request.extent_acres or dd_result.title_legal.extent_acres or 1.0
-        rates = self._resolve_valuation_rates(request.village_name, request.mandal or "Anandapuram")
-        guidance_rate = rates["guidance"]
-        market_rate = rates["market"]
+        area_impact = dd_result.area_impact if isinstance(dd_result.area_impact, dict) else None
+        net_acres = area_impact.get("net_buildable_acres") if area_impact else None
+        used_net_buildable = request.extent_acres is None and net_acres is not None and net_acres > 0
+        if request.extent_acres is not None:
+            extent = request.extent_acres
+        elif used_net_buildable:
+            extent = float(net_acres)
+        else:
+            extent = dd_result.title_legal.extent_acres or 1.0
+
+        zone_code = dd_result.zoning.zone_code
+        benchmark = self.get_valuation_benchmark(request.village_name, request.mandal or "Anandapuram", zone_code)
+        guidance_rate = benchmark["guidance_rate_per_acre_inr"]
+        market_rate = benchmark["market_rate_per_acre_inr"]
         total_market_val = round(extent * market_rate, 2)
 
         # 3. Formulate Underwriting Decision, Max LTV, and Covenants
@@ -145,14 +200,22 @@ class UnderwritingService:
             covenants.append("Creation and registration of Simple Mortgage / Deposit of Title Deeds at local Sub-Registrar Office.")
             covenants.append("VMRDA approved building plan / development permission copy prior to secondary tranche drawdown.")
 
+        basis_parts = [
+            f"VMRDA 2041 {market_rate / 10000000:.2f} Cr/Ac corridor model ({zone_code} {benchmark['zone_multiplier']}x)"
+        ]
+        if used_net_buildable:
+            basis_parts.append(
+                f"net buildable area ({extent:.4f} Ac, {area_impact.get('net_buildable_pct', 100.0)}% of gross)"
+            )
+
         collateral_val = CollateralValuation(
-            extent_acres=round(extent, 2),
+            extent_acres=round(extent, 4),
             guidance_rate_per_acre_inr=guidance_rate,
             market_estimate_per_acre_inr=market_rate,
             total_indicative_collateral_value_inr=total_market_val,
             max_recommended_ltv_pct=max_ltv_pct,
             max_sanctionable_loan_amount_inr=max_sanctionable,
-            valuation_basis=f"VMRDA 2041 {rates.get('market', 0)/10000000:.1f} Cr/Ac corridor model"
+            valuation_basis="; ".join(basis_parts)
         )
 
         response = B2BUnderwritingResponse(

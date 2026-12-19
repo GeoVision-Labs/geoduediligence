@@ -69,6 +69,9 @@ const formatAuditTimestamp = (timestamp?: string): string => {
 };
 
 const getRecommendedNextStep = (auditResult: AuditResult): string => {
+  if (auditResult.recommended_next_step && auditResult.recommended_next_step.trim()) {
+    return auditResult.recommended_next_step.trim();
+  }
   if (auditResult.pillars?.prohibited_22a?.is_prohibited) {
     return 'Acquisition barred under Section 22A; verify gazette exclusion or reject parcel.';
   }
@@ -82,6 +85,52 @@ const getRecommendedNextStep = (auditResult: AuditResult): string => {
     return 'Confirm zoning conversion / setback compliance with VMRDA.';
   }
   return 'Proceed with standard title deed and encumbrance certificate verification.';
+};
+
+const SQ_YARDS_PER_ACRE = 4840;
+
+const CORRIDOR_MARKET_RATES_PER_ACRE: Record<string, number> = {
+  anandapuram: 16_000_000,
+  tarluvada: 16_000_000,
+  gambheeram: 19_000_000,
+  madhurawada: 32_000_000,
+  bhogapuram: 14_000_000,
+  atchutapuram: 11_000_000,
+  paravada: 12_000_000,
+  pendurthi: 17_500_000,
+  nakkapalle: 9_500_000,
+  kagitha: 9_000_000,
+  'g.jagannadhapuram': 8_500_000,
+  payakaraopeta: 9_000_000,
+  's.rayavaram': 8_500_000,
+  darlapudi: 8_500_000,
+  default: 8_500_000,
+};
+
+const ZONE_MULTIPLIERS: Record<string, number> = {
+  'R-1': 1.0,
+  MUZ: 1.15,
+  'C-1': 1.3,
+  'AG-1': 0.65,
+  'GZ-1': 0.25,
+  'WZ-1': 0.1,
+};
+
+const getBenchmarkRatePerSqYard = (
+  villageName?: string,
+  mandalName?: string,
+  zoneCode?: string
+): number => {
+  const vKey = (villageName || '').trim().toLowerCase();
+  const mKey = (mandalName || '').trim().toLowerCase();
+  const basePerAcre =
+    CORRIDOR_MARKET_RATES_PER_ACRE[vKey] ??
+    CORRIDOR_MARKET_RATES_PER_ACRE[mKey] ??
+    CORRIDOR_MARKET_RATES_PER_ACRE.default;
+  const zKey = (zoneCode || '').trim().toUpperCase();
+  const multiplier = ZONE_MULTIPLIERS[zKey] ?? 1.0;
+  const perSqYard = (basePerAcre * multiplier) / SQ_YARDS_PER_ACRE;
+  return Math.min(50000, Math.max(500, Math.round(perSqYard / 250) * 250));
 };
 
 const formatTriStateCheck = (value?: boolean | null): string => {
@@ -120,11 +169,23 @@ export const Inspector: React.FC<InspectorProps> = ({
 
   useEffect(() => {
     if (!auditResult) return;
-    if (auditResult.extent_acres != null && auditResult.extent_acres > 0) {
-      setLandAreaYards(
-        Math.min(10000, Math.max(200, Math.round(auditResult.extent_acres * 4840)))
-      );
+    const rawYards =
+      auditResult.area_impact?.net_buildable_sqyds != null &&
+      auditResult.area_impact.net_buildable_sqyds > 0
+        ? auditResult.area_impact.net_buildable_sqyds
+        : auditResult.extent_acres != null && auditResult.extent_acres > 0
+          ? auditResult.extent_acres * SQ_YARDS_PER_ACRE
+          : null;
+    if (rawYards != null) {
+      setLandAreaYards(Math.min(10000, Math.max(200, Math.round(rawYards))));
     }
+    setRatePerSqYard(
+      getBenchmarkRatePerSqYard(
+        auditResult.village,
+        auditResult.mandal,
+        auditResult.pillars?.master_plan?.code
+      )
+    );
     if (typeof auditResult.ltv_cap_pct === 'number' && !Number.isNaN(auditResult.ltv_cap_pct)) {
       setLtvPercent(Math.min(80, Math.max(10, Math.round(auditResult.ltv_cap_pct))));
     }
@@ -747,6 +808,74 @@ export const Inspector: React.FC<InspectorProps> = ({
               </div>
             )}
 
+            {auditResult.area_impact && (
+              <div className="bg-slate-900/60 border border-slate-800 rounded-lg p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-white">Net Buildable Area</span>
+                  <span className="px-2 py-0.5 rounded border text-xs font-semibold bg-sky-500/10 text-sky-300 border-sky-500/30">
+                    {auditResult.area_impact.net_buildable_pct.toFixed(1)}% Buildable
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <span className="text-[11px] text-slate-400">Gross Sq. Yds</span>
+                    <div className="text-sm font-semibold text-slate-100 mt-0.5">
+                      {Math.round(auditResult.area_impact.gross_area_sqyds).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <span className="text-[11px] text-slate-400">Constraint Overlap</span>
+                    <div className="text-sm font-semibold text-amber-300 mt-0.5">
+                      {Math.round(auditResult.area_impact.total_affected_sqyds).toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-slate-950/70 border border-slate-800 rounded p-2">
+                    <span className="text-[11px] text-slate-400">Net Buildable</span>
+                    <div className="text-sm font-semibold text-emerald-400 mt-0.5">
+                      {Math.round(auditResult.area_impact.net_buildable_sqyds).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+                {auditResult.area_impact.total_affected_sqyds > 0 && (
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 border-t border-slate-800/80 text-[11px] text-slate-400">
+                    {auditResult.area_impact.road_widening_overlap_sqyds > 0 && (
+                      <span>
+                        Road Widening:{' '}
+                        <strong className="text-slate-200">
+                          {Math.round(
+                            auditResult.area_impact.road_widening_overlap_sqyds
+                          ).toLocaleString()}{' '}
+                          sq. yds
+                        </strong>
+                      </span>
+                    )}
+                    {auditResult.area_impact.water_buffer_overlap_sqyds > 0 && (
+                      <span>
+                        Water Buffer:{' '}
+                        <strong className="text-slate-200">
+                          {Math.round(
+                            auditResult.area_impact.water_buffer_overlap_sqyds
+                          ).toLocaleString()}{' '}
+                          sq. yds
+                        </strong>
+                      </span>
+                    )}
+                    {auditResult.area_impact.restricted_overlap_sqyds > 0 && (
+                      <span>
+                        Restricted Zone:{' '}
+                        <strong className="text-slate-200">
+                          {Math.round(
+                            auditResult.area_impact.restricted_overlap_sqyds
+                          ).toLocaleString()}{' '}
+                          sq. yds
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {pillarCards.map((card) => {
               const isRuleOpen = !!expandedRules[card.key];
               return (
@@ -858,17 +987,22 @@ export const Inspector: React.FC<InspectorProps> = ({
 
               {/* Rate per Sq Yard */}
               <div>
-                <div className="flex justify-between text-xs text-slate-400 mb-1">
-                  <span>Guidance Rate:</span>
+                <div className="flex justify-between items-baseline text-xs text-slate-400 mb-1">
+                  <div>
+                    <span>Guidance Rate:</span>
+                    <span className="block text-[11px] text-sky-300/90">
+                      Indicative village &amp; zone benchmark
+                    </span>
+                  </div>
                   <span className="text-white font-semibold">
                     ₹{ratePerSqYard.toLocaleString()} / Sq. Yd
                   </span>
                 </div>
                 <input
                   type="range"
-                  min="5000"
+                  min="500"
                   max="50000"
-                  step="500"
+                  step="250"
                   value={ratePerSqYard}
                   onChange={(e) => setRatePerSqYard(Number(e.target.value))}
                   className="w-full accent-sky-500 bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"

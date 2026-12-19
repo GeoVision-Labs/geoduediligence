@@ -82,6 +82,8 @@ class DueDiligenceResult(BaseModel):
     terrain_flood: FloodTerrainDetails
     coordinates: Dict[str, float]
     parcel_geometry: Optional[Dict[str, Any]] = None
+    area_impact: Optional[Dict[str, Any]] = None
+    recommended_next_step: Optional[str] = None
     summary_verdict: str
     report_hash: str = Field(..., description="Cryptographic SHA-256 digest of the audit payload")
     verification_url: str = Field(..., description="Public digital certificate verification URL")

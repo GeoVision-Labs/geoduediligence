@@ -39,7 +39,7 @@ class NumberedCanvas(canvas.Canvas):
         self.setFillColor(colors.HexColor("#475569"))
         
         # Header (Top)
-        self.drawString(36, 762, "GEODUEDILIGENCE™ | LAND INTELLIGENCE PLATFORM")
+        self.drawString(36, 762, "GEODUEDILIGENCE | VMRDA PARCEL & PLANNING REVIEW")
         self.drawRightString(576, 762, "INSTITUTIONAL UNDERWRITING MEMORANDUM")
         self.setStrokeColor(colors.HexColor("#CBD5E1"))
         self.setLineWidth(0.6)
@@ -220,7 +220,78 @@ class DueDiligenceReportGenerator:
             ('RIGHTPADDING', (0,0), (-1,-1), 9),
         ]))
         story.append(score_table)
-        story.append(Spacer(1, 10))
+        story.append(Spacer(1, 6))
+
+        # Recommended Next Step Callout
+        next_step = getattr(result, "recommended_next_step", None)
+        if not next_step:
+            if result.red_flag_alerts:
+                next_step = (
+                    f"Hold acquisition/disbursement and resolve {len(result.red_flag_alerts)} statutory "
+                    "red-flag alert(s) prior to commitment."
+                )
+            else:
+                next_step = (
+                    "Proceed with standard legal title verification, Encumbrance Certificate (EC) review, "
+                    "and VMRDA setback compliance."
+                )
+        next_step_table = Table(
+            [[Paragraph(f"<b>Recommended Next Step:</b> {next_step}", self.body_style)]],
+            colWidths=[540]
+        )
+        next_step_table.setStyle(TableStyle([
+            ('BACKGROUND', (0,0), (-1,-1), colors.HexColor("#EFF6FF")),
+            ('BOX', (0,0), (-1,-1), 1, colors.HexColor("#93C5FD")),
+            ('TOPPADDING', (0,0), (-1,-1), 4.5),
+            ('BOTTOMPADDING', (0,0), (-1,-1), 4.5),
+            ('LEFTPADDING', (0,0), (-1,-1), 8),
+            ('RIGHTPADDING', (0,0), (-1,-1), 8),
+        ]))
+        story.append(next_step_table)
+        story.append(Spacer(1, 6))
+
+        # Net Buildable Area Table (when spatial area_impact is present)
+        area_impact = getattr(result, "area_impact", None)
+        if area_impact:
+            gross_sqyds = float(area_impact.get("gross_area_sqyds", 0.0) or 0.0)
+            overlap_sqyds = float(area_impact.get("total_affected_sqyds", 0.0) or 0.0)
+            net_sqyds = float(area_impact.get("net_buildable_sqyds", 0.0) or 0.0)
+            net_pct = float(area_impact.get("net_buildable_pct", 0.0) or 0.0)
+
+            area_rows = [
+                [
+                    Paragraph("<b>Gross Area (Sq. Yds)</b>", self.table_header_style),
+                    Paragraph("<b>Constraint Overlap (Sq. Yds)</b>", self.table_header_style),
+                    Paragraph("<b>Net Buildable Area (Sq. Yds)</b>", self.table_header_style),
+                    Paragraph("<b>Net Buildable (%)</b>", self.table_header_style),
+                ],
+                [
+                    Paragraph(f"{gross_sqyds:,.1f}", self.body_style),
+                    Paragraph(f"{overlap_sqyds:,.1f}", self.body_style),
+                    Paragraph(f"<b>{net_sqyds:,.1f}</b>", self.body_style),
+                    Paragraph(f"<b>{net_pct:.1f}%</b>", self.body_style),
+                ],
+            ]
+            area_table = Table(area_rows, colWidths=[135, 135, 150, 120])
+            area_table.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,0), colors.HexColor("#0F172A")),
+                ('BACKGROUND', (0,1), (-1,1), colors.HexColor("#F8FAFC")),
+                ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor("#CBD5E1")),
+                ('BOX', (0,0), (-1,-1), 1, colors.HexColor("#94A3B8")),
+                ('TOPPADDING', (0,0), (-1,-1), 4),
+                ('BOTTOMPADDING', (0,0), (-1,-1), 4),
+            ]))
+            story.append(area_table)
+            story.append(Spacer(1, 6))
+
+        # Explicit Data Source & Provenance Line
+        provenance = result.title_legal.provenance or "VERIFIED_RECORD"
+        story.append(Paragraph(
+            f"<font size='7.5' color='#475569'><b>Data Source &amp; Provenance:</b> {result.title_legal.source_portal} | "
+            f"Provenance: {provenance} | Generated: {result.generated_at}</font>",
+            self.body_style
+        ))
+        story.append(Spacer(1, 8))
 
         # Critical Alerts & Encumbrances
         if result.red_flag_alerts:

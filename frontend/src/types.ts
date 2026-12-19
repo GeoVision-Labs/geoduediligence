@@ -56,6 +56,17 @@ export interface AuditResult {
   };
   critical_violations: string[];
   recommended_conditions: string[];
+  recommended_next_step?: string | null;
+  area_impact?: {
+    gross_area_sqyds: number;
+    road_widening_overlap_sqyds: number;
+    water_buffer_overlap_sqyds: number;
+    restricted_overlap_sqyds: number;
+    total_affected_sqyds: number;
+    net_buildable_sqyds: number;
+    net_buildable_acres: number;
+    net_buildable_pct: number;
+  } | null;
   b2b_underwriting?: {
     eligible_loan_inr: number;
     max_ltv: number;

@@ -49,9 +49,39 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const trimmedKey = apiKey.trim();
+  const isPolling = Boolean(
+    job && (job.status === 'PENDING' || job.status === 'PROCESSING')
+  );
+
+  useEffect(() => {
+    if (!isOpen || !job?.batch_id || !trimmedKey) return;
+    if (job.status !== 'PENDING' && job.status !== 'PROCESSING') return;
+
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const updated = await api.getBatchStatus(job.batch_id, trimmedKey);
+        if (!cancelled) {
+          setJob(updated);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setServerError(
+            err instanceof Error ? err.message : 'Failed to poll batch status.'
+          );
+        }
+      }
+    };
+
+    const timerId = window.setInterval(poll, 750);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timerId);
+    };
+  }, [isOpen, job?.batch_id, job?.status, trimmedKey]);
+
+  if (!isOpen) return null;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFileError(null);
@@ -267,7 +297,7 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
               <button
                 type="button"
                 onClick={handleUploadCsv}
-                disabled={!trimmedKey || !selectedFile || isRunning}
+                disabled={!trimmedKey || !selectedFile || isRunning || isPolling}
                 className="h-10 px-4 rounded-md bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-400 text-white font-medium text-xs transition-colors flex items-center justify-center gap-1.5 border border-sky-500/40 disabled:border-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 shrink-0"
               >
                 {isRunning ? (
@@ -300,7 +330,7 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
             <button
               type="button"
               onClick={handleRunSampleBatch}
-              disabled={!trimmedKey || isRunning}
+              disabled={!trimmedKey || isRunning || isPolling}
               className="h-10 px-4 rounded-md bg-slate-900 hover:bg-slate-800 disabled:bg-slate-900/50 disabled:text-slate-500 text-slate-100 border border-slate-700 font-medium text-xs transition-colors flex items-center justify-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 shrink-0"
             >
               {isRunning ? (
@@ -344,7 +374,7 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
                 <button
                   type="button"
                   onClick={handleExportCsv}
-                  disabled={isExporting}
+                  disabled={isExporting || isPolling}
                   className="h-9 px-3 rounded-md bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-sky-300 border border-slate-700 font-medium text-xs transition-colors flex items-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
                 >
                   {isExporting ? (
@@ -355,6 +385,43 @@ export const BatchAuditModal: React.FC<BatchAuditModalProps> = ({
                   <span>{isExporting ? 'Exporting...' : 'Export Audited CSV'}</span>
                 </button>
               </div>
+
+              {/* Live Progress Bar for Async Batch Polling */}
+              {isPolling && (
+                <div className="bg-slate-900/60 border border-slate-800 rounded-lg p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-medium text-sky-300">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Processing batch parcels...</span>
+                    </span>
+                    <span className="font-mono text-slate-300">
+                      {job.processed_records} / {job.total_records}
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Batch processing progress"
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(1, job.total_records)}
+                    aria-valuenow={job.processed_records}
+                    className="w-full h-2 rounded-full bg-slate-800 overflow-hidden"
+                  >
+                    <div
+                      className="h-full bg-sky-500 transition-all duration-300"
+                      style={{
+                        width: `${
+                          job.total_records > 0
+                            ? Math.min(
+                                100,
+                                Math.round((job.processed_records / job.total_records) * 100)
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Summary Counts */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">

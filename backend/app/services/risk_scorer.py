@@ -146,6 +146,47 @@ class RiskAssessmentEngine:
             grade, status = "F", "CRITICAL RISK / DO NOT PROCEED (PROHIBITED)"
             verdict = "Acquisition blocked by Section 22A / protected zone / waterbody prohibition."
 
+        if title_data["section_22a_prohibited"]:
+            recommended_next_step = (
+                "Do not proceed with acquisition. Verify Section 22A / statutory prohibited status "
+                "with District Collector / SRO before any transaction."
+            )
+        elif flood_data["distance_to_waterbody_meters"] == 0.0 or flood_data.get("in_9m_buffer"):
+            recommended_next_step = (
+                "Do not proceed on encroached area. Obtain Irrigation / Revenue Department FTL "
+                "and 9m buffer demarcation survey."
+            )
+        elif layout_data["is_unauthorized_list"]:
+            recommended_next_step = (
+                "Apply for VMRDA Layout Regularisation Scheme (LRS) clearance and verify plot "
+                "regularization eligibility before purchase."
+            )
+        elif flood_data.get("in_30m_buffer"):
+            recommended_next_step = (
+                "Obtain Irrigation NOC / 30m waterbody buffer setback demarcation and restrict "
+                "construction outside the buffer zone."
+            )
+        elif (zoning_data.get("road_widening_m") or 0) > 0:
+            recommended_next_step = (
+                f"Verify VMRDA road-widening setback ({zoning_data['road_widening_m']}m RoW) "
+                "and plan development within the net buildable footprint."
+            )
+        elif zoning_data["zoning_risk_score"] > 60:
+            recommended_next_step = (
+                f"Verify Master Plan 2041 land-use compatibility ({zoning_data['zone_name']}) "
+                "and apply for Change of Land Use (CLU) / NALA if required."
+            )
+        elif zoning_data["zone_code"] == "AG-1":
+            recommended_next_step = (
+                "Obtain NALA (Agricultural to Non-Agricultural) conversion and SRO 30-year EC "
+                "(Form 15) prior to development."
+            )
+        else:
+            recommended_next_step = (
+                "Proceed with standard legal due diligence: obtain 30-year SRO Non-Encumbrance "
+                "Certificate (Form 15) and original link documents."
+            )
+
         now_utc = datetime.now(timezone.utc)
         report_uuid = f"GDD-{now_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
         raw_signature = (
@@ -178,6 +219,8 @@ class RiskAssessmentEngine:
             terrain_flood=FloodTerrainDetails(**flood_data),
             coordinates={"latitude": lat, "longitude": lon},
             parcel_geometry=survey_rec.get("geojson") if survey_rec else None,
+            area_impact=spatial_profile.get("area_impact"),
+            recommended_next_step=recommended_next_step,
             summary_verdict=verdict,
             report_hash=report_hash,
             verification_url=verification_url,

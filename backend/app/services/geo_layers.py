@@ -18,6 +18,7 @@ import numpy as np
 import shapely
 from pyproj import Transformer
 from shapely.geometry import MultiPolygon, MultiLineString, Polygon, Point, box, shape
+from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
 logger = logging.getLogger(__name__)
@@ -546,6 +547,7 @@ class Part1GeoStore:
         for a parcel polygon (or buffered point).
         """
         geom_utm = _clean(to_utm_fast(geom_wgs))
+        is_polygon = geom_utm.geom_type in ("Polygon", "MultiPolygon") and geom_utm.area > 0
         if geom_utm.geom_type == "Point":
             # Give a ~15m query footprint around a point coordinate
             query_poly_utm = geom_utm.buffer(15.0)
@@ -553,6 +555,9 @@ class Part1GeoStore:
             query_poly_utm = geom_utm
 
         total_area = max(query_poly_utm.area, 1.0)
+        widening_inter_geoms = []
+        water_inter_geoms = []
+        restricted_inter_geoms = []
 
         # 1. Zoning intersection breakdown (%)
         zoning_hits = []
@@ -593,6 +598,8 @@ class Part1GeoStore:
                     continue
                 inter = query_poly_utm.intersection(rec["utm"])
                 if not inter.is_empty and inter.area > 0:
+                    if is_polygon:
+                        widening_inter_geoms.append(inter)
                     widening_hits.append({
                         "row_width_m": rec["props"]["row_width_m"],
                         "half_row_m": rec["props"]["half_row_m"],
@@ -638,6 +645,11 @@ class Part1GeoStore:
                 elif lt == "crz_500m_coast" and d_m == 0:
                     in_crz_500m = True
 
+                if is_polygon and d_m == 0 and lt in ("waterbody", "water_buffer_9m", "water_buffer_30m"):
+                    inter = query_poly_utm.intersection(w_rec["utm"])
+                    if not inter.is_empty and inter.area > 0:
+                        water_inter_geoms.append(inter)
+
             if dist_water_m >= 9999.0:
                 # Fallback nearest waterbody check
                 water_geoms = [
@@ -655,6 +667,8 @@ class Part1GeoStore:
                 r_rec = self.restricted_layer.records[int(idx)]
                 inter = query_poly_utm.intersection(r_rec["utm"])
                 if not inter.is_empty and inter.area > 0:
+                    if is_polygon:
+                        restricted_inter_geoms.append(inter)
                     restricted_hits.append({
                         "restriction_type": r_rec["props"]["restriction_type"],
                         "description": r_rec["props"]["description"],
@@ -669,6 +683,41 @@ class Part1GeoStore:
             if ri is not None:
                 dist_rail_m = round(query_poly_utm.distance(self.railways_layer.geoms_utm[int(ri)]), 1)
 
+        # 6. Exact Overlap & Net Buildable Area (Polygons only; None for Point queries)
+        area_impact: Optional[Dict[str, Any]] = None
+        if is_polygon:
+            gross_m2 = float(geom_utm.area)
+            widen_union = unary_union(widening_inter_geoms) if widening_inter_geoms else None
+            water_union = unary_union(water_inter_geoms) if water_inter_geoms else None
+            rest_union = unary_union(restricted_inter_geoms) if restricted_inter_geoms else None
+
+            widen_m2 = min(gross_m2, float(widen_union.area)) if widen_union and not widen_union.is_empty else 0.0
+            water_m2 = min(gross_m2, float(water_union.area)) if water_union and not water_union.is_empty else 0.0
+            rest_m2 = min(gross_m2, float(rest_union.area)) if rest_union and not rest_union.is_empty else 0.0
+
+            all_parts = [g for g in (widen_union, water_union, rest_union) if g is not None and not g.is_empty]
+            if all_parts:
+                all_constraints_union = unary_union(all_parts)
+                total_affected_m2 = min(gross_m2, float(all_constraints_union.area))
+            else:
+                total_affected_m2 = 0.0
+
+            net_m2 = max(0.0, gross_m2 - total_affected_m2)
+
+            sqm_to_sqyds = 1.19599005
+            sqm_to_acres = 4046.8564224
+
+            area_impact = {
+                "gross_area_sqyds": round(gross_m2 * sqm_to_sqyds, 1),
+                "road_widening_overlap_sqyds": round(widen_m2 * sqm_to_sqyds, 1),
+                "water_buffer_overlap_sqyds": round(water_m2 * sqm_to_sqyds, 1),
+                "restricted_overlap_sqyds": round(rest_m2 * sqm_to_sqyds, 1),
+                "total_affected_sqyds": round(total_affected_m2 * sqm_to_sqyds, 1),
+                "net_buildable_sqyds": round(net_m2 * sqm_to_sqyds, 1),
+                "net_buildable_acres": round(net_m2 / sqm_to_acres, 4),
+                "net_buildable_pct": round((net_m2 / gross_m2) * 100.0, 1) if gross_m2 > 0 else 0.0,
+            }
+
         return {
             "zoning_breakdown": zoning_breakdown,
             "widening_hits": widening_hits,
@@ -682,6 +731,7 @@ class Part1GeoStore:
             "in_crz_500m": in_crz_500m,
             "restricted_hits": restricted_hits,
             "dist_rail_m": dist_rail_m,
+            "area_impact": area_impact,
         }
 
 

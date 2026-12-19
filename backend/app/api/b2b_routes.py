@@ -10,7 +10,7 @@ from ..models.b2b_schemas import (
     WebhookTestRequest
 )
 from ..services.underwriting_service import UnderwritingService
-from ..services.batch_processor import BatchProcessor, BATCH_REGISTRY
+from ..services.batch_processor import BatchProcessor
 
 router = APIRouter(prefix="/api/v1/b2b", tags=["B2B Institutional Underwriting"])
 
@@ -67,11 +67,12 @@ async def underwrite_loan_application(
 @router.post("/batch-underwrite", response_model=BatchJobStatus)
 def batch_underwrite_parcels(
     batch_req: BatchUnderwriteRequest,
+    background_tasks: BackgroundTasks,
     org: B2BOrganization = Depends(get_current_b2b_org)
 ):
     """
     Submits a batch portfolio of up to 500 loan parcels for automated multi-layer underwriting.
-    Returns real-time aggregated portfolio audit statistics and CSV export link.
+    Enqueues asynchronous background processing and returns PROCESSING status for polling.
     """
     if not batch_req.items:
         raise HTTPException(status_code=400, detail="Batch item list cannot be empty")
@@ -83,27 +84,30 @@ def batch_underwrite_parcels(
         title=batch_req.batch_title,
         org=org,
         items=batch_req.items,
-        webhook_url=batch_req.webhook_url
+        webhook_url=batch_req.webhook_url,
+        initial_status="PROCESSING"
     )
 
-    completed_job = batch_processor.process_batch_sync(
+    background_tasks.add_task(
+        batch_processor.process_batch_sync,
         batch_id=job.batch_id,
         org=org,
         items=batch_req.items,
         webhook_url=batch_req.webhook_url
     )
 
-    return completed_job
+    return job
 
 @router.post("/batch-upload-csv", response_model=BatchJobStatus)
 async def batch_upload_csv(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     batch_title: str = Form("CSV Portfolio Audit"),
     webhook_url: Optional[str] = Form(None),
     org: B2BOrganization = Depends(get_current_b2b_org)
 ):
     """
-    Accepts CSV upload of loan portfolio or developer layouts and processes full statutory underwriting.
+    Accepts CSV upload of loan portfolio or developer layouts and enqueues asynchronous statutory underwriting.
     Accepted columns: case_ref, applicant_name, loan_amount_inr, district, mandal, village_name, survey_number, extent_acres.
     """
     if not file.filename.endswith(".csv"):
@@ -120,17 +124,19 @@ async def batch_upload_csv(
         title=batch_title,
         org=org,
         items=items,
-        webhook_url=webhook_url
+        webhook_url=webhook_url,
+        initial_status="PROCESSING"
     )
 
-    completed_job = batch_processor.process_batch_sync(
+    background_tasks.add_task(
+        batch_processor.process_batch_sync,
         batch_id=job.batch_id,
         org=org,
         items=items,
         webhook_url=webhook_url
     )
 
-    return completed_job
+    return job
 
 @router.get("/batch-status/{batch_id}", response_model=BatchJobStatus)
 def get_batch_job_status(
@@ -140,7 +146,7 @@ def get_batch_job_status(
     """
     Returns real-time processing status, sanction summary counters, and results for a batch audit.
     """
-    job = BATCH_REGISTRY.get(batch_id)
+    job = batch_processor.get_job(batch_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Batch job {batch_id} not found")
 
@@ -158,7 +164,7 @@ def export_batch_audit_csv(
     Downloads full audited CSV export with Section 22A prohibited flags, layout clearances,
     risk grades, collateral valuations, and SHA-256 verification links.
     """
-    job = BATCH_REGISTRY.get(batch_id)
+    job = batch_processor.get_job(batch_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Batch job {batch_id} not found")
 

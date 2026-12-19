@@ -150,6 +150,8 @@ function mapBackendResultToAuditResult(
     },
     critical_violations: data.red_flag_alerts || [],
     recommended_conditions: data.positive_indicators || [],
+    recommended_next_step: data.recommended_next_step ?? null,
+    area_impact: data.area_impact ?? null,
     coordinates: data.coordinates,
     geometry: data.parcel_geometry,
     scraper_telemetry: {
@@ -324,6 +326,16 @@ export const api = {
     });
     if (!res.ok) {
       throw await parseApiError(res, 'Batch sample underwriting failed');
+    }
+    return res.json();
+  },
+
+  async getBatchStatus(batchId: string, apiKey: string): Promise<BatchJobStatus> {
+    const res = await fetch(`${API_BASE}/b2b/batch-status/${encodeURIComponent(batchId)}`, {
+      headers: { 'X-API-Key': apiKey },
+    });
+    if (!res.ok) {
+      throw await parseApiError(res, 'Failed to fetch batch status');
     }
     return res.json();
   },
