@@ -542,7 +542,7 @@ export const MapView: React.FC<MapViewProps> = ({
       </div>
 
       {/* Zoom Level Toast (Bottom Left) */}
-      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-3">
+      <div className="absolute bottom-16 md:bottom-4 left-4 z-20 flex items-center gap-3">
         <div className="bg-slate-950/90 border border-slate-800 rounded-md px-3 py-1.5 backdrop-blur text-xs flex items-center gap-2">
           {currentZoom >= 14 ? (
             <span className="text-sky-300 font-medium">
@@ -557,7 +557,7 @@ export const MapView: React.FC<MapViewProps> = ({
       </div>
 
       {/* Collapsible Map Legend (Bottom Right) */}
-      <div className="absolute bottom-4 right-4 z-20">
+      <div className="absolute bottom-16 md:bottom-4 right-4 z-20">
         <div className="bg-slate-950/95 border border-slate-800 rounded-lg backdrop-blur text-xs w-60 overflow-hidden">
           <button
             type="button"

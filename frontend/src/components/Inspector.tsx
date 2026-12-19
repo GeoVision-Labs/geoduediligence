@@ -108,6 +108,8 @@ export const Inspector: React.FC<InspectorProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'summary' | 'loan' | 'details'>('summary');
   const [expandedRules, setExpandedRules] = useState<Partial<Record<PillarKey, boolean>>>({});
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   // Loan calculator state inside Underwriting tab
   const [landAreaYards, setLandAreaYards] = useState<number>(1200);
@@ -127,7 +129,30 @@ export const Inspector: React.FC<InspectorProps> = ({
       setLtvPercent(Math.min(80, Math.max(10, Math.round(auditResult.ltv_cap_pct))));
     }
     setExpandedRules({});
+    setPdfError(null);
   }, [auditResult]);
+
+  const handleDownloadPdf = async () => {
+    if (!auditResult?.report_id || auditResult.is_demo || isDownloadingPdf) return;
+    setIsDownloadingPdf(true);
+    setPdfError(null);
+    try {
+      const blob = await api.downloadPdfReport(auditResult.report_id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Due_Diligence_Report_${auditResult.report_id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to download PDF report.';
+      setPdfError(message);
+    } finally {
+      setIsDownloadingPdf(false);
+    }
+  };
 
   const toggleRule = (key: PillarKey) => {
     setExpandedRules((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -630,15 +655,15 @@ export const Inspector: React.FC<InspectorProps> = ({
 
         {/* Executive Action Bar */}
         <div className="mt-3 flex items-center gap-2">
-          <a
-            href={api.getPdfReportUrl(auditResult.report_id || 'GDD-LIVE')}
-            target="_blank"
-            rel="noreferrer"
-            className="flex-1 px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            disabled={!auditResult.report_id || Boolean(auditResult.is_demo) || isDownloadingPdf}
+            className="flex-1 px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-semibold text-xs transition flex items-center justify-center gap-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Download PDF Report</span>
-          </a>
+            <span>{isDownloadingPdf ? 'Downloading PDF...' : 'Download PDF Report'}</span>
+          </button>
 
           <button
             type="button"
@@ -649,6 +674,11 @@ export const Inspector: React.FC<InspectorProps> = ({
             <span>Loan Simulator</span>
           </button>
         </div>
+        {pdfError && (
+          <p role="alert" className="mt-2 text-xs text-rose-300">
+            {pdfError}
+          </p>
+        )}
       </div>
 
       {/* Consolidated 3-Tab Navigation */}

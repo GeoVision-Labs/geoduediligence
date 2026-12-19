@@ -103,8 +103,8 @@ export const App: React.FC = () => {
           />
         </div>
 
-        {/* Right Inspector Drawer (420px width) */}
-        <div className={`${inspectorOpen || Boolean(auditError) ? 'flex' : 'hidden'} absolute inset-0 z-30 md:static md:z-auto md:flex md:w-[min(38vw,440px)] md:min-w-[360px] md:shrink-0 md:h-full`}>
+        {/* Right Inspector Drawer */}
+        <div className={`${inspectorOpen || Boolean(auditError) ? 'flex' : 'hidden'} absolute inset-0 z-30 md:static md:z-auto md:flex md:w-[400px] lg:w-[440px] xl:w-[480px] md:shrink-0 md:h-full`}>
           <Inspector
             auditResult={auditResult}
             auditError={auditError}

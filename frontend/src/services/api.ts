@@ -2,6 +2,49 @@ import { AuditResult, VillageSummary } from '../types';
 
 const API_BASE = '/api/v1';
 
+export interface BatchJobResult {
+  case_ref: string;
+  borrower_name: string;
+  decision: string;
+  risk_grade: string;
+  composite_risk_score: number;
+  collateral_valuation?: {
+    max_sanctionable_loan_amount_inr: number;
+    max_recommended_ltv_pct: number;
+  };
+}
+
+export interface BatchJobStatus {
+  batch_id: string;
+  org_id?: string;
+  batch_title: string;
+  status: string;
+  total_records: number;
+  processed_records: number;
+  approved_count: number;
+  conditional_count: number;
+  rejected_count: number;
+  total_requested_amount_inr: number;
+  total_recommended_sanction_inr: number;
+  created_at: string;
+  completed_at?: string | null;
+  results?: BatchJobResult[] | null;
+  export_csv_url?: string | null;
+}
+
+async function parseApiError(res: Response, fallback: string): Promise<Error> {
+  try {
+    const body = await res.json();
+    const detail = body?.detail || body?.message;
+    if (typeof detail === 'string' && detail.trim()) {
+      return new Error(detail);
+    }
+  } catch {
+    // Ignore non-JSON error responses and fall back to status text.
+  }
+  return new Error(`${fallback}: ${res.status} ${res.statusText}`.trim());
+}
+
 export const api = {
   async getVillages(): Promise<VillageSummary[]> {
     const res = await fetch(`${API_BASE}/villages`);
@@ -103,5 +146,110 @@ export const api = {
 
   getPdfReportUrl(reportId: string): string {
     return `${API_BASE}/report/download/${encodeURIComponent(reportId)}`;
+  },
+
+  async downloadPdfReport(reportId: string): Promise<Blob> {
+    const res = await fetch(`${API_BASE}/report/download/${encodeURIComponent(reportId)}`);
+    if (!res.ok) {
+      throw await parseApiError(res, 'PDF report download failed');
+    }
+    return res.blob();
+  },
+
+  async batchUploadCsv(file: File, batchTitle: string, apiKey: string): Promise<BatchJobStatus> {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('batch_title', batchTitle);
+
+    const res = await fetch(`${API_BASE}/b2b/batch-upload-csv`, {
+      method: 'POST',
+      headers: { 'X-API-Key': apiKey },
+      body: formData,
+    });
+    if (!res.ok) {
+      throw await parseApiError(res, 'Batch CSV upload failed');
+    }
+    return res.json();
+  },
+
+  async batchUnderwriteSample(apiKey: string): Promise<BatchJobStatus> {
+    const payload = {
+      batch_title: 'VMRDA Part-1 Benchmark Sample (5 Parcels)',
+      items: [
+        {
+          case_ref: 'GDD-SMP-001',
+          applicant_name: 'Benchmark Parcel 1',
+          loan_amount_inr: 25000000,
+          district: 'Anakapalli',
+          mandal: 'Nakkapalle',
+          village_name: 'Kagitha',
+          survey_number: '69',
+          extent_acres: 1.5,
+        },
+        {
+          case_ref: 'GDD-SMP-002',
+          applicant_name: 'Benchmark Parcel 2',
+          loan_amount_inr: 18000000,
+          district: 'Anakapalli',
+          mandal: 'Nakkapalle',
+          village_name: 'Nakkapalle',
+          survey_number: '8',
+          extent_acres: 2.0,
+        },
+        {
+          case_ref: 'GDD-SMP-003',
+          applicant_name: 'Benchmark Parcel 3',
+          loan_amount_inr: 32000000,
+          district: 'Anakapalli',
+          mandal: 'Nakkapalle',
+          village_name: 'G.Jagannadhapuram',
+          survey_number: 'S184',
+          extent_acres: 3.1,
+        },
+        {
+          case_ref: 'GDD-SMP-004',
+          applicant_name: 'Benchmark Parcel 4',
+          loan_amount_inr: 15000000,
+          district: 'Anakapalli',
+          mandal: 'Nakkapalle',
+          village_name: 'Kagitha',
+          survey_number: 'S1401',
+          extent_acres: 1.25,
+        },
+        {
+          case_ref: 'GDD-SMP-005',
+          applicant_name: 'Benchmark Parcel 5',
+          loan_amount_inr: 22000000,
+          district: 'Anakapalli',
+          mandal: 'Nakkapalle',
+          village_name: 'Devavaram',
+          survey_number: '98',
+          extent_acres: 1.8,
+        },
+      ],
+    };
+
+    const res = await fetch(`${API_BASE}/b2b/batch-underwrite`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': apiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw await parseApiError(res, 'Batch sample underwriting failed');
+    }
+    return res.json();
+  },
+
+  async exportBatchCsv(batchId: string, apiKey: string): Promise<Blob> {
+    const res = await fetch(`${API_BASE}/b2b/batch-export/${encodeURIComponent(batchId)}`, {
+      headers: { 'X-API-Key': apiKey },
+    });
+    if (!res.ok) {
+      throw await parseApiError(res, 'Batch CSV export failed');
+    }
+    return res.blob();
   },
 };
