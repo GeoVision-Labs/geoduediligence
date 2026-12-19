@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Layers, Globe, Map as MapIcon, Mountain, Eye, Check } from 'lucide-react';
+import { Layers, Globe, Map as MapIcon, Mountain, Eye, Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { BasemapMode, AuditResult } from '../types';
 
 declare const L: any;
+
+type MapLayerKey = 'cadastral' | 'zoning' | 'prohibited' | 'waterbody' | 'roads' | 'boundaries';
 
 interface MapViewProps {
   auditResult: AuditResult | null;
   selectedVillage: string;
   onSelectParcel: (village: string, survey: string) => void;
+  mapFocusRequest?: { layer?: MapLayerKey; nonce: number } | null;
 }
 
 const ZONE_COLORS: Record<string, string> = {
@@ -30,6 +33,7 @@ export const MapView: React.FC<MapViewProps> = ({
   auditResult,
   selectedVillage,
   onSelectParcel,
+  mapFocusRequest,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -41,14 +45,17 @@ export const MapView: React.FC<MapViewProps> = ({
   const [currentZoom, setCurrentZoom] = useState<number>(11);
   const [showBasemapMenu, setShowBasemapMenu] = useState(false);
   const [showLayerMenu, setShowLayerMenu] = useState(false);
+  const [showLegend, setShowLegend] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
 
   const [layers, setLayers] = useState({
     cadastral: true,
-    zoning: true,
+    zoning: false,
     prohibited: true,
     waterbody: true,
-    roads: true,
-    boundaries: true,
+    roads: false,
+    boundaries: false,
   });
 
   useEffect(() => {
@@ -131,7 +138,6 @@ export const MapView: React.FC<MapViewProps> = ({
           },
         },
       });
-      zoningTile.addTo(map);
       vectorLayersRef.current.zoning = zoningTile;
 
       // 2. Waterbodies, 9m/30m Setbacks & CRZ Coastline (z10 - z17)
@@ -223,7 +229,6 @@ export const MapView: React.FC<MapViewProps> = ({
         },
       });
       const infraGroup = L.layerGroup([wideningTile, roadsTile, railTile]);
-      infraGroup.addTo(map);
       vectorLayersRef.current.roads = infraGroup;
 
       // 5. Administrative Boundaries (VMRDA, District, Mandal, Village)
@@ -244,7 +249,6 @@ export const MapView: React.FC<MapViewProps> = ({
           },
         },
       });
-      adminTile.addTo(map);
       vectorLayersRef.current.boundaries = adminTile;
 
       // 6. Cadastral Parcels (STRICT z14+ footprints)
@@ -351,31 +355,59 @@ export const MapView: React.FC<MapViewProps> = ({
     const color = isProhibited ? '#f43f5e' : isWarning ? '#f59e0b' : '#10b981';
 
     let highlightLayer: any;
+    let popupTarget: any;
     if (auditResult.geometry) {
-      highlightLayer = L.geoJSON(
-        { type: 'Feature', geometry: auditResult.geometry, properties: {} },
-        {
+      const geojsonFeature = { type: 'Feature', geometry: auditResult.geometry, properties: {} };
+      const mainLayer = L.geoJSON(geojsonFeature, {
+        style: {
+          color,
+          weight: 4,
+          opacity: 1,
+          fillColor: color,
+          fillOpacity: 0.28,
+        },
+      });
+      if (L.featureGroup) {
+        const haloLayer = L.geoJSON(geojsonFeature, {
           style: {
-            color,
-            weight: 3.5,
-            fillColor: color,
-            fillOpacity: 0.35,
+            color: '#ffffff',
+            weight: 7,
+            opacity: 0.9,
+            fill: false,
           },
-        }
-      ).addTo(map);
+        });
+        highlightLayer = L.featureGroup([haloLayer, mainLayer]).addTo(map);
+      } else {
+        highlightLayer = mainLayer.addTo(map);
+      }
+      popupTarget = mainLayer;
       map.flyToBounds(highlightLayer.getBounds(), { maxZoom: 16, padding: [60, 60], duration: 1.0 });
     } else {
-      highlightLayer = L.circle([centerLat, centerLng], {
+      const mainCircle = L.circle([centerLat, centerLng], {
         radius: 100,
         color,
-        weight: 3,
+        weight: 4,
+        opacity: 1,
         fillColor: color,
-        fillOpacity: 0.35,
-      }).addTo(map);
+        fillOpacity: 0.28,
+      });
+      if (L.featureGroup) {
+        const haloCircle = L.circle([centerLat, centerLng], {
+          radius: 100,
+          color: '#ffffff',
+          weight: 7,
+          opacity: 0.9,
+          fill: false,
+        });
+        highlightLayer = L.featureGroup([haloCircle, mainCircle]).addTo(map);
+      } else {
+        highlightLayer = mainCircle.addTo(map);
+      }
+      popupTarget = mainCircle;
       map.flyTo([centerLat, centerLng], 15, { duration: 1.0 });
     }
 
-    highlightLayer
+    popupTarget
       .bindPopup(
         `<div class="p-2 text-xs">
           <div class="font-bold text-white text-sm mb-1">Sy No: ${auditResult.survey_number}</div>
@@ -387,6 +419,28 @@ export const MapView: React.FC<MapViewProps> = ({
 
     highlightLayerRef.current = highlightLayer;
   }, [auditResult]);
+
+  // Inspector-to-Map sync: enable requested layer and re-center on selected parcel
+  useEffect(() => {
+    if (!mapFocusRequest) return;
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    const targetLayer = mapFocusRequest.layer;
+    if (targetLayer) {
+      setLayers((prev) => (prev[targetLayer] ? prev : { ...prev, [targetLayer]: true }));
+      const layerRef = vectorLayersRef.current[targetLayer];
+      if (layerRef && !map.hasLayer(layerRef)) {
+        map.addLayer(layerRef);
+      }
+    }
+
+    if (highlightLayerRef.current && typeof highlightLayerRef.current.getBounds === 'function') {
+      map.flyToBounds(highlightLayerRef.current.getBounds(), { maxZoom: 16, padding: [60, 60], duration: 0.8 });
+    } else if (auditResult?.coordinates) {
+      map.flyTo([auditResult.coordinates.latitude, auditResult.coordinates.longitude], 15, { duration: 0.8 });
+    }
+  }, [mapFocusRequest]);
 
   return (
     <div className="relative w-full h-full min-h-[280px] overflow-hidden">
@@ -498,6 +552,58 @@ export const MapView: React.FC<MapViewProps> = ({
             <span className="text-slate-300">
               Zoom {currentZoom} · Zoom to z14+ for parcel boundaries
             </span>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Map Legend (Bottom Right) */}
+      <div className="absolute bottom-4 right-4 z-20">
+        <div className="bg-slate-950/95 border border-slate-800 rounded-lg backdrop-blur text-xs w-60 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowLegend((prev) => !prev)}
+            aria-expanded={showLegend}
+            className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-900 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
+          >
+            <span>Map Legend</span>
+            {showLegend ? (
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+            )}
+          </button>
+
+          {showLegend && (
+            <div className="px-3 pb-2.5 pt-1 border-t border-slate-800 space-y-1.5">
+              <div className="flex items-center gap-2 text-xs text-slate-200">
+                <span className="w-3 h-3 rounded-sm border-2 border-emerald-400 ring-1 ring-white/80 shrink-0" />
+                <span>Selected parcel (status ring)</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-200">
+                <span className="w-3 h-3 rounded-sm bg-sky-400/25 border border-sky-400 shrink-0" />
+                <span>Cadastral parcels (z14+)</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-200">
+                <span className="w-3 h-3 rounded-sm bg-rose-500/25 border border-rose-400 shrink-0" />
+                <span>Sec 22A / Restricted</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-200">
+                <span className="w-3 h-3 rounded-sm bg-cyan-500/25 border border-cyan-400 shrink-0" />
+                <span>30m Water &amp; CRZ buffer</span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="w-3 h-1 rounded-full bg-orange-400 shrink-0" />
+                <span>
+                  Roads &amp; Widening {!layers.roads && <span className="text-slate-400">(hidden)</span>}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs text-slate-300">
+                <span className="w-3 h-3 rounded-sm bg-emerald-500/25 border border-emerald-400 shrink-0" />
+                <span>
+                  VMRDA 2041 Zoning {!layers.zoning && <span className="text-slate-400">(hidden)</span>}
+                </span>
+              </div>
+            </div>
           )}
         </div>
       </div>

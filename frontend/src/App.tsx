@@ -7,6 +7,8 @@ import { BatchAuditModal } from './components/BatchAuditModal';
 import { api } from './services/api';
 import { AuditResult, VillageSummary } from './types';
 
+type MapLayerKey = 'cadastral' | 'zoning' | 'prohibited' | 'waterbody' | 'roads' | 'boundaries';
+
 export const App: React.FC = () => {
   const [villages, setVillages] = useState<VillageSummary[]>([]);
   const [selectedVillage, setSelectedVillage] = useState<string>('Kagitha');
@@ -22,6 +24,12 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [isBatchOpen, setIsBatchOpen] = useState<boolean>(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [mapFocusRequest, setMapFocusRequest] = useState<{ layer?: MapLayerKey; nonce: number } | null>(null);
+
+  const handleFocusMapLayer = (layer?: MapLayerKey) => {
+    setMapFocusRequest({ layer, nonce: Date.now() });
+    if (window.innerWidth < 768) setInspectorOpen(false);
+  };
 
   useEffect(() => {
     api
@@ -86,6 +94,7 @@ export const App: React.FC = () => {
           <MapView
             auditResult={auditResult}
             selectedVillage={selectedVillage}
+            mapFocusRequest={mapFocusRequest}
             onSelectParcel={(village, survey) => {
               setSelectedVillage(village);
               setSurveyNumber(survey);
@@ -99,6 +108,7 @@ export const App: React.FC = () => {
           <Inspector
             auditResult={auditResult}
             auditError={auditError}
+            onFocusMapLayer={handleFocusMapLayer}
             onRetry={() =>
               lastQuery &&
               handleAudit(lastQuery.village, lastQuery.surveyNo, lastQuery.mandal, lastQuery.district)
