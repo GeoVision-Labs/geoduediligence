@@ -4,6 +4,7 @@ import { Omnibar } from './components/Omnibar';
 import { MapView } from './components/MapView';
 import { Inspector } from './components/Inspector';
 import { BatchAuditModal } from './components/BatchAuditModal';
+import { DocumentVerifyModal } from './components/DocumentVerifyModal';
 import { api } from './services/api';
 import { AuditResult, VillageSummary } from './types';
 
@@ -23,6 +24,7 @@ export const App: React.FC = () => {
   } | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [isBatchOpen, setIsBatchOpen] = useState<boolean>(false);
+  const [isDocVerifyOpen, setIsDocVerifyOpen] = useState<boolean>(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [mapFocusRequest, setMapFocusRequest] = useState<{ layer?: MapLayerKey; nonce: number } | null>(null);
 
@@ -73,6 +75,7 @@ export const App: React.FC = () => {
       {/* Top Header */}
       <Header
         onOpenBatch={() => setIsBatchOpen(true)}
+        onOpenDocVerify={() => setIsDocVerifyOpen(true)}
         activeReportId={auditResult?.report_id}
       />
 
@@ -140,6 +143,19 @@ export const App: React.FC = () => {
           setSelectedVillage(v);
           setSurveyNumber(s);
           handleAudit(v, s);
+        }}
+      />
+
+      {/* EC / Sale Deed PDF Cross-Verification Modal */}
+      <DocumentVerifyModal
+        isOpen={isDocVerifyOpen}
+        onClose={() => setIsDocVerifyOpen(false)}
+        onApplyAuditResult={(result) => {
+          setSelectedVillage(result.village);
+          setSurveyNumber(result.survey_number);
+          setAuditError(null);
+          setAuditResult({ ...result, is_demo: false });
+          setInspectorOpen(true);
         }}
       />
     </div>

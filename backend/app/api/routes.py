@@ -1,11 +1,12 @@
 import os
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.responses import FileResponse, HTMLResponse
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 
 from ..models.schemas import DueDiligenceQuery, DueDiligenceResult
 from ..services.risk_scorer import RiskAssessmentEngine
 from ..services.report_generator import DueDiligenceReportGenerator
+from ..services.document_verifier import verify_document_against_gis
 
 router = APIRouter(prefix="/api/v1", tags=["Due Diligence"])
 public_router = APIRouter(tags=["Public Verification"])
@@ -57,6 +58,47 @@ def verify_parcel(query: DueDiligenceQuery):
         return result
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Due diligence computation error: {str(e)}")
+
+@router.post("/document/verify-pdf")
+async def verify_document_pdf(
+    file: UploadFile = File(...),
+    village_name: Optional[str] = Form(None),
+    survey_number: Optional[str] = Form(None),
+    mandal: Optional[str] = Form(None),
+    district: Optional[str] = Form(None),
+):
+    """
+    Extracts parcel identifiers from an uploaded EC or Sale Deed PDF (with OCR fallback)
+    and cross-verifies them against VMRDA GIS and Section 22A records.
+    """
+    filename = file.filename or "document.pdf"
+    if not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only .pdf files are supported.")
+
+    pdf_bytes = await file.read()
+    if not pdf_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+    if len(pdf_bytes) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="PDF file exceeds 15 MB size limit.")
+
+    try:
+        payload, audit_result = verify_document_against_gis(
+            pdf_bytes=pdf_bytes,
+            filename=filename,
+            engine=engine,
+            override_village=village_name,
+            override_survey=survey_number,
+            override_mandal=mandal,
+            override_district=district,
+        )
+        if audit_result is not None:
+            REPORT_CACHE[audit_result.report_id] = audit_result
+            HASH_REGISTRY[audit_result.report_hash] = audit_result
+        return payload
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Document verification error: {str(e)}")
 
 @router.post("/report/generate-pdf")
 def generate_pdf_report(query: DueDiligenceQuery):

@@ -45,6 +45,126 @@ async function parseApiError(res: Response, fallback: string): Promise<Error> {
   return new Error(`${fallback}: ${res.status} ${res.statusText}`.trim());
 }
 
+export interface DocumentDiscrepancy {
+  severity: 'CRITICAL' | 'WARNING';
+  field: string;
+  message: string;
+}
+
+export interface DocumentVerifyResponse {
+  filename: string;
+  page_count: number;
+  extraction_method: 'pdf_text' | 'ocr_fallback' | 'none';
+  extracted: {
+    document_type: string;
+    village_name?: string | null;
+    survey_number?: string | null;
+    mandal?: string | null;
+    district?: string | null;
+    extent_acres?: number | null;
+    lp_number?: string | null;
+    document_number?: string | null;
+  };
+  text_preview: string;
+  cross_check_status:
+    | 'MATCHED_CLEAR'
+    | 'DISCREPANCY_FOUND'
+    | 'CRITICAL_CONFLICT'
+    | 'EXTRACTION_INCOMPLETE';
+  discrepancies: DocumentDiscrepancy[];
+  audit_result: AuditResult | null;
+}
+
+function mapBackendResultToAuditResult(
+  data: any,
+  fallbackVillage = '',
+  fallbackSurvey = '',
+  fallbackMandal = 'Nakkapalle',
+  fallbackDistrict = 'Anakapalli'
+): AuditResult {
+  const rawGrade = String(data.overall_risk_grade || 'A').replace('+', '');
+  const grade = (['A', 'B', 'C', 'F'].includes(rawGrade) ? rawGrade : rawGrade === 'D' ? 'C' : 'A') as
+    | 'A'
+    | 'B'
+    | 'C'
+    | 'F';
+  const ltv = grade === 'A' ? 75 : grade === 'B' ? 60 : grade === 'C' ? 40 : 0;
+
+  return {
+    village: data.target_parcel?.village_name || data.target_parcel?.village || fallbackVillage,
+    mandal: data.target_parcel?.mandal || fallbackMandal,
+    district: data.target_parcel?.district || fallbackDistrict,
+    survey_number: data.target_parcel?.survey_number || fallbackSurvey,
+    extent_acres: data.title_legal?.extent_acres ?? null,
+    report_id: data.report_id,
+    timestamp: data.generated_at,
+    execution_time_ms: data.title_legal?.latency_ms ?? null,
+    risk_grade: grade,
+    composite_risk_score: Math.round(data.overall_risk_score || 0),
+    executive_summary: data.summary_verdict,
+    ltv_cap_pct: ltv,
+    legal_status: data.title_legal?.section_22a_prohibited
+      ? 'PROHIBITED'
+      : grade === 'C' || grade === 'B'
+        ? 'CONDITIONAL'
+        : 'CLEAR',
+    pillars: {
+      master_plan: {
+        zone: data.zoning?.zone_name || 'Agricultural Use Zone',
+        code: data.zoning?.zone_code || 'AG-1',
+        permissible: (data.zoning?.zoning_risk_score || 0) <= 60,
+        road_widening_m: data.zoning?.road_widening_m ?? null,
+        fsi: data.zoning?.fsi ?? null,
+        compliance_notes:
+          data.zoning?.road_widening_reservation ||
+          data.zoning?.master_plan_reference ||
+          'VMRDA Master Plan 2041 (Part 1)',
+        restricted_zones: data.zoning?.restricted_zones || [],
+        railway_distance_m: data.zoning?.railway_distance_m ?? null,
+      },
+      prohibited_22a: {
+        is_prohibited: data.title_legal?.section_22a_prohibited || false,
+        assigned_land: data.title_legal?.land_nature?.toLowerCase().includes('assigned') || false,
+        risk_score: data.title_legal?.title_risk_score || 0,
+      },
+      layout_sanction: {
+        is_approved: !data.layout?.is_unauthorized_list,
+        lp_number: data.layout?.lp_number,
+        unauthorized_flag: data.layout?.is_unauthorized_list || false,
+        open_space_mortgaged: !!data.layout?.lp_number,
+      },
+      environmental: {
+        crz_applicable: Boolean(data.terrain_flood?.crz_applicable),
+        crz_zone: data.terrain_flood?.crz_zone ?? undefined,
+        waterbody_30m_buffer:
+          Boolean(data.terrain_flood?.in_30m_buffer) ||
+          (data.terrain_flood?.distance_to_waterbody_meters != null &&
+            data.terrain_flood.distance_to_waterbody_meters < 30),
+        waterbody_distance_m: data.terrain_flood?.distance_to_waterbody_meters ?? null,
+        slope_elevation_m: data.terrain_flood?.elevation_meters ?? null,
+        buffer_violation:
+          Boolean(data.terrain_flood?.in_30m_buffer) ||
+          (data.terrain_flood?.distance_to_waterbody_meters != null &&
+            data.terrain_flood.distance_to_waterbody_meters < 30),
+      },
+    },
+    critical_violations: data.red_flag_alerts || [],
+    recommended_conditions: data.positive_indicators || [],
+    coordinates: data.coordinates,
+    geometry: data.parcel_geometry,
+    scraper_telemetry: {
+      source: data.title_legal?.source_portal ?? null,
+      provenance: (data.title_legal?.provenance ?? 'UNAVAILABLE') as NonNullable<
+        AuditResult['scraper_telemetry']
+      >['provenance'],
+      scraped_at: data.generated_at,
+      meebhoomi_1b_matched: data.title_legal?.meebhoomi_1b_matched ?? null,
+      latency_ms: data.title_legal?.latency_ms ?? null,
+      sha256_hash: data.report_hash ?? null,
+    },
+  };
+}
+
 export const api = {
   async getVillages(): Promise<VillageSummary[]> {
     const res = await fetch(`${API_BASE}/villages`);
@@ -75,72 +195,37 @@ export const api = {
       throw new Error(`Audit request failed: ${res.statusText}`);
     }
     const data = await res.json();
+    return mapBackendResultToAuditResult(data, village, surveyNumber, mandal, district);
+  },
 
-    const rawGrade = String(data.overall_risk_grade || 'A').replace('+', '');
-    const grade = (['A', 'B', 'C', 'F'].includes(rawGrade) ? rawGrade : rawGrade === 'D' ? 'C' : 'A') as 'A' | 'B' | 'C' | 'F';
-    const ltv = grade === 'A' ? 75 : grade === 'B' ? 60 : grade === 'C' ? 40 : 0;
+  async verifyDocumentPdf(
+    file: File,
+    overrides?: { village_name?: string; survey_number?: string; mandal?: string; district?: string }
+  ): Promise<DocumentVerifyResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (overrides?.village_name?.trim()) formData.append('village_name', overrides.village_name.trim());
+    if (overrides?.survey_number?.trim()) formData.append('survey_number', overrides.survey_number.trim());
+    if (overrides?.mandal?.trim()) formData.append('mandal', overrides.mandal.trim());
+    if (overrides?.district?.trim()) formData.append('district', overrides.district.trim());
 
+    const res = await fetch(`${API_BASE}/document/verify-pdf`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      throw await parseApiError(res, 'Document verification failed');
+    }
+    const raw = await res.json();
     return {
-      village: data.target_parcel?.village_name || data.target_parcel?.village || village,
-      mandal: data.target_parcel?.mandal || mandal || 'Nakkapalle',
-      district: data.target_parcel?.district || district || 'Anakapalli',
-      survey_number: data.target_parcel?.survey_number || surveyNumber,
-      extent_acres: data.title_legal?.extent_acres ?? null,
-      report_id: data.report_id,
-      timestamp: data.generated_at,
-      execution_time_ms: data.title_legal?.latency_ms ?? null,
-      risk_grade: grade,
-      composite_risk_score: Math.round(data.overall_risk_score || 0),
-      executive_summary: data.summary_verdict,
-      ltv_cap_pct: ltv,
-      legal_status: data.title_legal?.section_22a_prohibited ? 'PROHIBITED' : grade === 'C' || grade === 'B' ? 'CONDITIONAL' : 'CLEAR',
-      pillars: {
-        master_plan: {
-          zone: data.zoning?.zone_name || 'Agricultural Use Zone',
-          code: data.zoning?.zone_code || 'AG-1',
-          permissible: (data.zoning?.zoning_risk_score || 0) <= 60,
-          road_widening_m: data.zoning?.road_widening_m ?? null,
-          fsi: data.zoning?.fsi ?? null,
-          compliance_notes: data.zoning?.road_widening_reservation || data.zoning?.master_plan_reference || 'VMRDA Master Plan 2041 (Part 1)',
-          restricted_zones: data.zoning?.restricted_zones || [],
-          railway_distance_m: data.zoning?.railway_distance_m ?? null,
-        },
-        prohibited_22a: {
-          is_prohibited: data.title_legal?.section_22a_prohibited || false,
-          assigned_land: data.title_legal?.land_nature?.toLowerCase().includes('assigned') || false,
-          risk_score: data.title_legal?.title_risk_score || 0,
-        },
-        layout_sanction: {
-          is_approved: !data.layout?.is_unauthorized_list,
-          lp_number: data.layout?.lp_number,
-          unauthorized_flag: data.layout?.is_unauthorized_list || false,
-          open_space_mortgaged: !!data.layout?.lp_number,
-        },
-        environmental: {
-          crz_applicable: Boolean(data.terrain_flood?.crz_applicable),
-          crz_zone: data.terrain_flood?.crz_zone ?? undefined,
-          waterbody_30m_buffer:
-            Boolean(data.terrain_flood?.in_30m_buffer) ||
-            (data.terrain_flood?.distance_to_waterbody_meters != null && data.terrain_flood.distance_to_waterbody_meters < 30),
-          waterbody_distance_m: data.terrain_flood?.distance_to_waterbody_meters ?? null,
-          slope_elevation_m: data.terrain_flood?.elevation_meters ?? null,
-          buffer_violation:
-            Boolean(data.terrain_flood?.in_30m_buffer) ||
-            (data.terrain_flood?.distance_to_waterbody_meters != null && data.terrain_flood.distance_to_waterbody_meters < 30),
-        },
-      },
-      critical_violations: data.red_flag_alerts || [],
-      recommended_conditions: data.positive_indicators || [],
-      coordinates: data.coordinates,
-      geometry: data.parcel_geometry,
-      scraper_telemetry: {
-        source: data.title_legal?.source_portal ?? null,
-        provenance: (data.title_legal?.provenance ?? 'UNAVAILABLE') as NonNullable<AuditResult['scraper_telemetry']>['provenance'],
-        scraped_at: data.generated_at,
-        meebhoomi_1b_matched: data.title_legal?.meebhoomi_1b_matched ?? null,
-        latency_ms: data.title_legal?.latency_ms ?? null,
-        sha256_hash: data.report_hash ?? null,
-      },
+      ...raw,
+      audit_result: raw.audit_result
+        ? mapBackendResultToAuditResult(
+            raw.audit_result,
+            overrides?.village_name || raw.extracted?.village_name || '',
+            overrides?.survey_number || raw.extracted?.survey_number || ''
+          )
+        : null,
     };
   },
 
