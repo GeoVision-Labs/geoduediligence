@@ -4,27 +4,17 @@ const API_BASE = '/api/v1';
 
 export const api = {
   async getVillages(): Promise<VillageSummary[]> {
-    try {
-      const res = await fetch(`${API_BASE}/villages`);
-      if (!res.ok) throw new Error('Failed to fetch villages');
-      const data = await res.json();
-      return data.map((v: any) => ({
-        name: v.village_name || v.name,
-        mandal: v.mandal || 'Nakkapalle',
-        district: v.district || 'Anakapalli',
-        parcel_count: v.parcel_count || v.total_surveys || 100,
-        lat: v.lat || 17.435,
-        lng: v.lng || 82.685,
-      }));
-    } catch {
-      return [
-        { name: 'Kagitha', mandal: 'Nakkapalle', district: 'Anakapalli', parcel_count: 867, lat: 17.431, lng: 82.642 },
-        { name: 'Nakkapalle', mandal: 'Nakkapalle', district: 'Anakapalli', parcel_count: 275, lat: 17.434, lng: 82.696 },
-        { name: 'G.Jagannadhapuram', mandal: 'Nakkapalle', district: 'Anakapalli', parcel_count: 1249, lat: 17.463, lng: 82.620 },
-        { name: 'Devavaram', mandal: 'Nakkapalle', district: 'Anakapalli', parcel_count: 311, lat: 17.446, lng: 82.581 },
-        { name: 'Darlapudi', mandal: 'S.Rayavaram (Sarvasiddhi Rayavaram)', district: 'Anakapalli', parcel_count: 925, lat: 17.468, lng: 82.752 },
-      ];
-    }
+    const res = await fetch(`${API_BASE}/villages`);
+    if (!res.ok) throw new Error(`Failed to fetch villages: ${res.statusText}`);
+    const data = await res.json();
+    return data.map((v: any) => ({
+      name: v.village_name || v.name,
+      mandal: v.mandal || 'Nakkapalle',
+      district: v.district || 'Anakapalli',
+      parcel_count: v.parcel_count || v.total_surveys || 100,
+      lat: v.lat || 17.435,
+      lng: v.lng || 82.685,
+    }));
   },
 
   async auditParcel(village: string, surveyNumber: string, mandal?: string, district?: string): Promise<AuditResult> {
@@ -52,10 +42,10 @@ export const api = {
       mandal: data.target_parcel?.mandal || mandal || 'Nakkapalle',
       district: data.target_parcel?.district || district || 'Anakapalli',
       survey_number: data.target_parcel?.survey_number || surveyNumber,
-      extent_acres: data.title_legal?.extent_acres || 2.5,
+      extent_acres: data.title_legal?.extent_acres ?? null,
       report_id: data.report_id,
       timestamp: data.generated_at,
-      execution_time_ms: data.title_legal?.latency_ms || 120,
+      execution_time_ms: data.title_legal?.latency_ms ?? null,
       risk_grade: grade,
       composite_risk_score: Math.round(data.overall_risk_score || 0),
       executive_summary: data.summary_verdict,
@@ -66,11 +56,11 @@ export const api = {
           zone: data.zoning?.zone_name || 'Agricultural Use Zone',
           code: data.zoning?.zone_code || 'AG-1',
           permissible: (data.zoning?.zoning_risk_score || 0) <= 60,
-          road_widening_m: data.zoning?.road_widening_m ?? 0,
-          fsi: 2.5,
+          road_widening_m: data.zoning?.road_widening_m ?? null,
+          fsi: data.zoning?.fsi ?? null,
           compliance_notes: data.zoning?.road_widening_reservation || data.zoning?.master_plan_reference || 'VMRDA Master Plan 2041 (Part 1)',
           restricted_zones: data.zoning?.restricted_zones || [],
-          railway_distance_m: data.zoning?.railway_distance_m,
+          railway_distance_m: data.zoning?.railway_distance_m ?? null,
         },
         prohibited_22a: {
           is_prohibited: data.title_legal?.section_22a_prohibited || false,
@@ -85,11 +75,15 @@ export const api = {
         },
         environmental: {
           crz_applicable: Boolean(data.terrain_flood?.crz_applicable),
-          crz_zone: data.terrain_flood?.crz_zone || 'Outside CRZ',
-          waterbody_30m_buffer: Boolean(data.terrain_flood?.in_30m_buffer) || (data.terrain_flood?.distance_to_waterbody_meters || 100) < 30,
-          waterbody_distance_m: data.terrain_flood?.distance_to_waterbody_meters ?? 100,
-          slope_elevation_m: data.terrain_flood?.elevation_meters ?? 24,
-          buffer_violation: Boolean(data.terrain_flood?.in_30m_buffer) || (data.terrain_flood?.distance_to_waterbody_meters || 100) < 30,
+          crz_zone: data.terrain_flood?.crz_zone ?? undefined,
+          waterbody_30m_buffer:
+            Boolean(data.terrain_flood?.in_30m_buffer) ||
+            (data.terrain_flood?.distance_to_waterbody_meters != null && data.terrain_flood.distance_to_waterbody_meters < 30),
+          waterbody_distance_m: data.terrain_flood?.distance_to_waterbody_meters ?? null,
+          slope_elevation_m: data.terrain_flood?.elevation_meters ?? null,
+          buffer_violation:
+            Boolean(data.terrain_flood?.in_30m_buffer) ||
+            (data.terrain_flood?.distance_to_waterbody_meters != null && data.terrain_flood.distance_to_waterbody_meters < 30),
         },
       },
       critical_violations: data.red_flag_alerts || [],
@@ -97,12 +91,12 @@ export const api = {
       coordinates: data.coordinates,
       geometry: data.parcel_geometry,
       scraper_telemetry: {
-        source: data.title_legal?.source_portal || 'Meebhoomi 1B Live Gateway',
-        provenance: (data.title_legal?.provenance || 'LIVE_SCRAPER') as any,
+        source: data.title_legal?.source_portal ?? null,
+        provenance: (data.title_legal?.provenance ?? 'UNAVAILABLE') as NonNullable<AuditResult['scraper_telemetry']>['provenance'],
         scraped_at: data.generated_at,
-        meebhoomi_1b_matched: true,
-        latency_ms: data.title_legal?.latency_ms || 120,
-        sha256_hash: data.report_hash || '',
+        meebhoomi_1b_matched: data.title_legal?.meebhoomi_1b_matched ?? null,
+        latency_ms: data.title_legal?.latency_ms ?? null,
+        sha256_hash: data.report_hash ?? null,
       },
     };
   },

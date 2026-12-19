@@ -286,8 +286,8 @@ export const MapView: React.FC<MapViewProps> = ({
             .setContent(
               `<div class="text-xs p-1">
                 <div class="font-bold text-sky-400">Survey No: ${props.survey_no}</div>
-                <div class="text-slate-300 text-[11px]">${props.village_name || 'VMRDA 2041'} (${props.zone_code || 'AG-1'})</div>
-                <div class="text-[10px] text-slate-400 mt-0.5">${props.extent_acres ? `${props.extent_acres} ac • ` : ''}Click to audit</div>
+                <div class="text-slate-300 text-xs">${props.village_name || 'VMRDA 2041'} (${props.zone_code || 'AG-1'})</div>
+                <div class="text-xs text-slate-400 mt-0.5">${props.extent_acres ? `${props.extent_acres} ac • ` : ''}Click to audit</div>
               </div>`
             )
             .openOn(map);
@@ -394,8 +394,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Floating Basemap & Layer Control Dock (Top Left) */}
       <div className="absolute top-4 left-4 z-20 flex flex-col gap-2">
-        <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 rounded-lg p-1 backdrop-blur shadow-xl">
+        <div className="flex items-center gap-1.5 bg-slate-950/90 border border-slate-800 rounded-lg p-1 backdrop-blur">
           <button
+            type="button"
             onClick={() => {
               setShowBasemapMenu(!showBasemapMenu);
               setShowLayerMenu(false);
@@ -411,6 +412,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </button>
 
           <button
+            type="button"
             onClick={() => {
               setShowLayerMenu(!showLayerMenu);
               setShowBasemapMenu(false);
@@ -427,9 +429,9 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
 
         {showBasemapMenu && (
-          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2 backdrop-blur shadow-2xl w-48 flex flex-col gap-1 text-xs">
-            <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-2 py-1">
-              Select Enterprise Basemap
+          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2 backdrop-blur w-52 flex flex-col gap-1 text-xs">
+            <span className="text-xs font-semibold text-slate-300 px-2 py-1">
+              Basemap
             </span>
             {[
               { id: 'street', label: 'Street (Esri)', icon: MapIcon, color: 'text-sky-400' },
@@ -439,9 +441,10 @@ export const MapView: React.FC<MapViewProps> = ({
               { id: 'canvas', label: 'Dark Gray Canvas', icon: Eye, color: 'text-slate-400' },
             ].map(({ id, label, icon: Icon, color }) => (
               <button
+                type="button"
                 key={id}
                 onClick={() => handleBasemapChange(id as BasemapMode)}
-                className={`flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
+                className={`flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300 ${
                   currentBasemap === id ? 'bg-sky-600/20 text-sky-300 font-semibold' : 'text-slate-300 hover:bg-slate-900'
                 }`}
               >
@@ -456,8 +459,8 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
 
         {showLayerMenu && (
-          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur shadow-2xl w-64 flex flex-col gap-1.5 text-xs">
-            <span className="text-xs font-semibold text-slate-300 tracking-wide px-1">
+          <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur w-64 flex flex-col gap-1.5 text-xs">
+            <span className="text-xs font-semibold text-slate-300 px-1">
               Map layers · VMRDA 2041 (P1–P6)
             </span>
 
@@ -469,12 +472,12 @@ export const MapView: React.FC<MapViewProps> = ({
               { key: 'roads', label: 'Roads, Widening & Railways', dot: 'bg-orange-400', text: 'text-orange-500' },
               { key: 'boundaries', label: 'Admin Boundaries (Village/Mandal)', dot: 'bg-indigo-400', text: 'text-indigo-500' },
             ].map(({ key, label, dot, text }) => (
-              <label key={key} className="flex min-h-10 items-center gap-2 px-1 py-1 cursor-pointer text-sm text-slate-200 hover:text-white">
+              <label key={key} className="flex min-h-10 items-center gap-2 px-1 py-1 cursor-pointer text-sm text-slate-200 hover:text-white rounded focus-within:outline focus-within:outline-2 focus-within:outline-sky-300">
                 <input
                   type="checkbox"
                   checked={layers[key as keyof typeof layers]}
                   onChange={() => handleToggleLayer(key as keyof typeof layers)}
-                  className={`rounded border-slate-700 bg-slate-900 ${text} focus:ring-0`}
+                  className={`rounded border-slate-700 bg-slate-900 ${text} focus:ring-0 focus-visible:outline-none`}
                 />
                 <span className={`w-2 h-2 rounded-full ${dot}`}></span>
                 <span>{label}</span>
@@ -486,18 +489,14 @@ export const MapView: React.FC<MapViewProps> = ({
 
       {/* Zoom Level Toast (Bottom Left) */}
       <div className="absolute bottom-4 left-4 z-20 flex items-center gap-3">
-        <div className="bg-slate-950/80 border border-slate-800/80 rounded-md px-3 py-1.5 backdrop-blur text-xs flex items-center gap-2 shadow-lg">
-          <span className="text-xs uppercase font-bold text-slate-300">Zoom:</span>
-          <span className="font-mono text-slate-200 font-bold">{currentZoom}</span>
-          <span className="text-slate-600">|</span>
+        <div className="bg-slate-950/90 border border-slate-800 rounded-md px-3 py-1.5 backdrop-blur text-xs flex items-center gap-2">
           {currentZoom >= 14 ? (
-            <span className="text-sky-400 flex items-center gap-1 font-medium">
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-              VMRDA Vector Cadastre Active
+            <span className="text-sky-300 font-medium">
+              Zoom {currentZoom} · Parcel boundaries visible
             </span>
           ) : (
-            <span className="hidden sm:inline text-slate-300">
-              Zoom to <b className="text-sky-300">z14+</b> for individual survey polygons
+            <span className="text-slate-300">
+              Zoom {currentZoom} · Zoom to z14+ for parcel boundaries
             </span>
           )}
         </div>

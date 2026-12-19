@@ -3,11 +3,11 @@ export interface AuditResult {
   mandal: string;
   district: string;
   survey_number: string;
-  extent_acres?: number;
-  market_value_inr?: number;
+  extent_acres?: number | null;
+  market_value_inr?: number | null;
   report_id: string;
   timestamp: string;
-  execution_time_ms: number;
+  execution_time_ms?: number | null;
   risk_grade: 'A' | 'B' | 'C' | 'F';
   composite_risk_score: number;
   executive_summary: string;
@@ -20,11 +20,11 @@ export interface AuditResult {
       zone: string;
       code: string;
       permissible: boolean;
-      road_widening_m?: number;
-      fsi: number;
+      road_widening_m?: number | null;
+      fsi?: number | null;
       compliance_notes: string;
       restricted_zones?: string[];
-      railway_distance_m?: number;
+      railway_distance_m?: number | null;
     };
     prohibited_22a: {
       is_prohibited: boolean;
@@ -44,10 +44,15 @@ export interface AuditResult {
       crz_applicable: boolean;
       crz_zone?: string;
       waterbody_30m_buffer: boolean;
-      waterbody_distance_m: number;
-      slope_elevation_m: number;
+      waterbody_distance_m?: number | null;
+      slope_elevation_m?: number | null;
       buffer_violation: boolean;
     };
+  };
+  title_checks?: {
+    assigned_land?: boolean | null;
+    endowment_wakf?: boolean | null;
+    cjfs_patta?: boolean | null;
   };
   critical_violations: string[];
   recommended_conditions: string[];
@@ -59,12 +64,12 @@ export interface AuditResult {
     dscr_hurdle: number;
   };
   scraper_telemetry?: {
-    source: string;
-    provenance: 'LIVE_SCRAPER' | 'CACHE_HIT' | 'REGISTRY_SYNC';
+    source?: string | null;
+    provenance: 'LIVE_SCRAPER' | 'CACHE_HIT' | 'BASELINE_FALLBACK' | 'BASELINE_SNAPSHOT' | 'UNAVAILABLE';
     scraped_at: string;
-    meebhoomi_1b_matched: boolean;
-    latency_ms: number;
-    sha256_hash: string;
+    meebhoomi_1b_matched?: boolean | null;
+    latency_ms?: number | null;
+    sha256_hash?: string | null;
   };
   coordinates?: {
     latitude: number;
