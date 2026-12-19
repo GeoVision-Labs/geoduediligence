@@ -60,10 +60,10 @@ export const Inspector: React.FC<InspectorProps> = ({
             </span>
           </div>
           <h2 className="text-lg font-extrabold text-white tracking-tight">
-            VMRDA 2041 Part 1 Coverage
+            VMRDA 2041 Full Region Coverage
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Automated statutory due diligence across VMR Master Plan 2041 Part 1 (Payakaraopeta, Nakkapalle & S.Rayavaram).
+            Automated statutory due diligence across all 6 sheets of VMR Master Plan 2041 (7,328 km² across Visakhapatnam, Anakapalli &amp; Vizianagaram).
           </p>
         </div>
 
@@ -71,14 +71,14 @@ export const Inspector: React.FC<InspectorProps> = ({
         <div className="grid grid-cols-2 gap-2.5 mb-6">
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
             <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Sheet Scope</div>
-            <div className="text-base font-extrabold text-white mt-1">Part 1 of 6</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">Anakapalli District Mandals</div>
+            <div className="text-base font-extrabold text-white mt-1">All 6 Sheets (P1–P6)</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">7,328 km² Metropolitan Region</div>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">
             <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Indexed Cadastre</div>
-            <div className="text-base font-extrabold text-sky-400 mt-1">14,367 Parcels</div>
-            <div className="text-[11px] text-slate-400 mt-0.5">51 Village Boundaries</div>
+            <div className="text-base font-extrabold text-sky-400 mt-1">155,000+ Parcels</div>
+            <div className="text-[11px] text-slate-400 mt-0.5">Deduplicated Multi-Sheet Index</div>
           </div>
 
           <div className="bg-slate-900/80 border border-slate-800 rounded-lg p-3">

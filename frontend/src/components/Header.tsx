@@ -20,7 +20,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
               GeoDueDiligence<span className="text-sky-400">.ai</span>
             </span>
             <span className="hidden sm:inline px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-300 border border-sky-500/20 tracking-wider uppercase">
-              VMRDA 2041 • Part 1
+              VMRDA 2041 • Full Region
             </span>
           </div>
           <p className="hidden sm:flex text-xs text-slate-300 items-center gap-1.5 font-medium">
@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenBatch }) => {
 
         <div className="flex items-center gap-1.5 text-[11px] text-slate-400 border-l border-slate-800 pl-4">
           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-          <span>Cadastral Index: <strong className="text-slate-200">14,367 Part 1 Parcels</strong></span>
+          <span>Cadastral Index: <strong className="text-slate-200">VMRDA 2041 (P1–P6)</strong></span>
         </div>
 
         <div className="border-l border-slate-800 pl-4 text-[11px] text-slate-400">

@@ -45,29 +45,40 @@
     },
     "p2": {
       "path": "Output/vmrda_sheets/p2/parcels.geojson",
-      "count": 33185,
-      "size_mb": 168.91
+      "count": 32914,
+      "size_mb": 166.86
     },
     "p3": {
       "path": "Output/vmrda_sheets/p3/parcels.geojson",
       "count": 30521,
-      "size_mb": 103.01
+      "size_mb": 103.02
     },
     "p4": {
       "path": "Output/vmrda_sheets/p4/parcels.geojson",
-      "count": 59109,
-      "size_mb": 123.48
+      "count": 56564,
+      "size_mb": 118.62
     },
     "p5": {
       "path": "Output/vmrda_sheets/p5/parcels.geojson",
-      "count": 15381,
-      "size_mb": 67.81
+      "count": 14220,
+      "size_mb": 64.35
     },
     "p6": {
       "path": "Output/vmrda_sheets/p6/parcels.geojson",
-      "count": 7956,
-      "size_mb": 32.5
+      "count": 6768,
+      "size_mb": 27.31
     }
   },
-  "total_parcels": 160519
+  "total_parcels": 155354,
+  "deduplicated": true,
+  "ocr_sheets": [
+    "p1",
+    "p2",
+    "p3",
+    "p5"
+  ],
+  "pdf_text_sheets": [
+    "p4",
+    "p6"
+  ]
 }

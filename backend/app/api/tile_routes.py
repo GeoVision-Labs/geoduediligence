@@ -43,8 +43,8 @@ def get_tile_stats():
     return {
         "status": "healthy",
         "engine": "GeoDueDiligence Spatial Grid + STRtree Vector Engine",
-        "region": "VMRDA Master Plan 2041 — Part 1 (Payakaraopeta / Nakkapalle / S.Rayavaram)",
-        "sheet_part": "Part 1 of 6",
+        "region": "VMRDA Master Plan 2041 — Full Region (7,328 km²)",
+        "sheet_part": "All 6 Sheets (P1–P6)",
         "indexed_parcels": len(tile_service.parcels_list),
         "spatial_grid_cells": len(tile_service.spatial_grid),
         "in_memory_cached_tiles": len(tile_service._tile_cache),

@@ -286,7 +286,7 @@ export const MapView: React.FC<MapViewProps> = ({
             .setContent(
               `<div class="text-xs p-1">
                 <div class="font-bold text-sky-400">Survey No: ${props.survey_no}</div>
-                <div class="text-slate-300 text-[11px]">${props.village_name || 'Part 1'} (${props.zone_code || 'AG-1'})</div>
+                <div class="text-slate-300 text-[11px]">${props.village_name || 'VMRDA 2041'} (${props.zone_code || 'AG-1'})</div>
                 <div class="text-[10px] text-slate-400 mt-0.5">${props.extent_acres ? `${props.extent_acres} ac • ` : ''}Click to audit</div>
               </div>`
             )
@@ -458,7 +458,7 @@ export const MapView: React.FC<MapViewProps> = ({
         {showLayerMenu && (
           <div className="bg-slate-950/95 border border-slate-800 rounded-lg p-2.5 backdrop-blur shadow-2xl w-64 flex flex-col gap-1.5 text-xs">
             <span className="text-xs font-semibold text-slate-300 tracking-wide px-1">
-              Map layers · VMRDA 2041 Part 1
+              Map layers · VMRDA 2041 (P1–P6)
             </span>
 
             {[
@@ -493,7 +493,7 @@ export const MapView: React.FC<MapViewProps> = ({
           {currentZoom >= 14 ? (
             <span className="text-sky-400 flex items-center gap-1 font-medium">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse"></span>
-              Part 1 Vector Cadastre Active
+              VMRDA Vector Cadastre Active
             </span>
           ) : (
             <span className="hidden sm:inline text-slate-300">

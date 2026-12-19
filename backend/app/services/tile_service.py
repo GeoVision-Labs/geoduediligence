@@ -361,14 +361,14 @@ class VectorTileService:
                 "min_lat_e7": int(south * 1e7),
                 "max_lon_e7": int(east * 1e7),
                 "max_lat_e7": int(north * 1e7),
-                "center_zoom": 13,
-                "center_lon_e7": int(82.68 * 1e7),
-                "center_lat_e7": int(17.42 * 1e7),
+                "center_zoom": 11,
+                "center_lon_e7": int(83.20 * 1e7),
+                "center_lat_e7": int(17.78 * 1e7),
             }
             writer.finalize(header, metadata=self.get_tilejson("http://127.0.0.1:8000"))
 
         file_sz = os.path.getsize(target_path)
-        logger.info(f"Part 1 PMTiles archive created: {file_sz / 1024:.1f} KB ({written_count} non-empty tiles written)")
+        logger.info(f"Full-region VMRDA PMTiles archive created: {file_sz / (1024 * 1024):.2f} MB ({written_count} non-empty tiles written)")
         return target_path
 
 

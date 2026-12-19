@@ -6,6 +6,7 @@ Loads all verified layers from Output/newp1parcels/ once in memory and exposes:
     railway, and restricted-zone due-diligence queries.
 """
 
+import gc
 import json
 import logging
 import os
@@ -388,14 +389,7 @@ class Part1GeoStore:
             if os.path.exists(sp):
                 parcel_sources.append(("p1", sp))
 
-        cache_pkl = os.path.join(self.data_dir, "parcels_cache.pkl") if self.is_full_region else None
-        if cache_pkl and os.path.exists(cache_pkl):
-            with open(cache_pkl, "rb") as f:
-                cached = pickle.load(f)
-            self.parcels = cached["parcels"]
-            self.parcels_by_village = cached["parcels_by_village"]
-            self.villages_summary = cached["villages_summary"]
-        elif parcel_sources:
+        if parcel_sources:
             zone_code_map = {
                 "Agriculture Use Zone": "AG-1",
                 "Residential Use Zone": "R-1",
@@ -424,7 +418,9 @@ class Part1GeoStore:
                 with open(sp, "r", encoding="utf-8") as f:
                     parcels_gj = json.load(f)
                 def_dist, def_mandal = sheet_defaults.get(sheet_tag, ("Visakhapatnam", "Anandapuram"))
-                for feat in parcels_gj.get("features", []):
+                feats_list = parcels_gj.get("features", [])
+                del parcels_gj
+                for feat in feats_list:
                     p = feat.get("properties", {})
                     geom = shape(feat["geometry"]) if self.is_full_region else _clean(shape(feat["geometry"]))
                     if geom is None or geom.is_empty:
@@ -469,7 +465,13 @@ class Part1GeoStore:
                         "polygon_wgs": geom,
                     }
                     self.parcels.append(rec)
-                    if "unassigned" not in vname.lower() and "unnamed" not in vname.lower():
+                    if (
+                        "unassigned" not in vname.lower()
+                        and "unnamed" not in vname.lower()
+                        and vname[0].isalpha()
+                        and sum(c.isalpha() for c in vname) >= 4
+                        and not any(bad in vname.lower() for bad in ("school", "temple", "college", "hospital", "station", "junction", "colony", "layout", "buffer", "zone", "road", "park", "river", "canal", "highway", "railway", "nh-", "sh-", "lp.", "vmrda", "vm rd"))
+                    ):
                         self.parcels_by_village.setdefault(vname.lower(), []).append(rec)
                         vs = village_stats.setdefault(
                             vname,
@@ -478,6 +480,8 @@ class Part1GeoStore:
                         vs["lats"].append(centroid.y)
                         vs["lons"].append(centroid.x)
                         vs["count"] += 1
+                del feats_list
+                gc.collect()
 
             for vname, vs in sorted(village_stats.items()):
                 self.villages_summary.append({
