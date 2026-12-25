@@ -3,6 +3,11 @@ from fastapi import APIRouter, HTTPException, Query, Request, UploadFile, File, 
 from fastapi.responses import FileResponse, HTMLResponse
 from typing import List, Dict, Any, Optional
 
+from fastapi import Depends
+from sqlalchemy.orm import Session
+from ..db.session import get_db
+from ..models.db_models import AuditReportModel
+
 from ..models.schemas import DueDiligenceQuery, DueDiligenceResult
 from ..services.risk_scorer import RiskAssessmentEngine
 from ..services.report_generator import DueDiligenceReportGenerator
@@ -14,9 +19,40 @@ public_router = APIRouter(tags=["Public Verification"])
 engine = RiskAssessmentEngine()
 report_gen = DueDiligenceReportGenerator()
 
+
+def persist_audit_report(db: Session, result: DueDiligenceResult) -> None:
+    parcel = result.target_parcel
+    title = result.title_legal
+    zoning = result.zoning
+
+    record = AuditReportModel(
+        report_id=result.report_id,
+        report_hash=result.report_hash,
+        district=parcel["district"],
+        mandal=parcel["mandal"],
+        village_name=parcel["village_name"],
+        survey_no=parcel["survey_number"],
+        overall_risk_score=result.overall_risk_score,
+        overall_risk_grade=result.overall_risk_grade,
+        risk_status=result.risk_status,
+        pattadar_name=title.pattadar_name,
+        section_22a_prohibited=title.section_22a_prohibited,
+        zone_code=zoning.zone_code,
+        audit_payload=result.model_dump(mode="json"),
+    )
+
+    try:
+        db.add(record)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+
 # Cache generated results in memory for fast report download & hash verification
 REPORT_CACHE: Dict[str, DueDiligenceResult] = {}
 HASH_REGISTRY: Dict[str, DueDiligenceResult] = {}
+
 
 @router.get("/health")
 def health_check():
@@ -25,8 +61,9 @@ def health_check():
         "service": "GeoDueDiligence API",
         "version": "1.0.0",
         "jurisdiction": "VMRDA Master Plan 2041 — Full Region (P1–P6, 7,328 km²)",
-        "indexed_villages_count": len(engine.spatial_engine.data.get("villages", {}))
+        "indexed_villages_count": len(engine.spatial_engine.data.get("villages", {})),
     }
+
 
 @router.get("/villages")
 def get_villages():
@@ -35,6 +72,7 @@ def get_villages():
     """
     return engine.spatial_engine.list_villages()
 
+
 @router.get("/villages/{village_name}/surveys")
 def get_village_surveys(village_name: str):
     """
@@ -42,8 +80,16 @@ def get_village_surveys(village_name: str):
     """
     surveys = engine.spatial_engine.list_surveys_for_village(village_name)
     if not surveys:
-        raise HTTPException(status_code=404, detail=f"No survey numbers found for village: {village_name}")
-    return {"village_name": village_name, "total_surveys": len(surveys), "survey_numbers": surveys}
+        raise HTTPException(
+            status_code=404,
+            detail=f"No survey numbers found for village: {village_name}",
+        )
+    return {
+        "village_name": village_name,
+        "total_surveys": len(surveys),
+        "survey_numbers": surveys,
+    }
+
 
 @router.post("/verify", response_model=DueDiligenceResult)
 def verify_parcel(query: DueDiligenceQuery):
@@ -57,7 +103,10 @@ def verify_parcel(query: DueDiligenceQuery):
         HASH_REGISTRY[result.report_hash] = result
         return result
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Due diligence computation error: {str(e)}")
+        raise HTTPException(
+            status_code=500, detail=f"Due diligence computation error: {str(e)}"
+        )
+
 
 @router.post("/document/verify-pdf")
 async def verify_document_pdf(
@@ -79,7 +128,9 @@ async def verify_document_pdf(
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
     if len(pdf_bytes) > 15 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="PDF file exceeds 15 MB size limit.")
+        raise HTTPException(
+            status_code=400, detail="PDF file exceeds 15 MB size limit."
+        )
 
     try:
         payload, audit_result = verify_document_against_gis(
@@ -98,7 +149,10 @@ async def verify_document_pdf(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Document verification error: {str(e)}")
+        raise HTTPException(
+            status_code=500, detail=f"Document verification error: {str(e)}"
+        )
+
 
 @router.post("/report/generate-pdf")
 def generate_pdf_report(query: DueDiligenceQuery):
@@ -110,14 +164,15 @@ def generate_pdf_report(query: DueDiligenceQuery):
         REPORT_CACHE[result.report_id] = result
         HASH_REGISTRY[result.report_hash] = result
         pdf_path = report_gen.generate_pdf(result)
-        
+
         return FileResponse(
             path=pdf_path,
             filename=f"Due_Diligence_Report_{result.report_id}.pdf",
-            media_type="application/pdf"
+            media_type="application/pdf",
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PDF generation error: {str(e)}")
+
 
 @router.get("/report/download/{report_id}")
 def download_cached_report(report_id: str):
@@ -128,16 +183,20 @@ def download_cached_report(report_id: str):
     if not result:
         # Fallback search by hash
         result = HASH_REGISTRY.get(report_id)
-        
+
     if not result:
-        raise HTTPException(status_code=404, detail=f"Report ID {report_id} not found in active session.")
-    
+        raise HTTPException(
+            status_code=404,
+            detail=f"Report ID {report_id} not found in active session.",
+        )
+
     pdf_path = report_gen.generate_pdf(result)
     return FileResponse(
         path=pdf_path,
         filename=f"Due_Diligence_Report_{result.report_id}.pdf",
-        media_type="application/pdf"
+        media_type="application/pdf",
     )
+
 
 @router.get("/verify-report/{report_hash}")
 def api_verify_report_hash(report_hash: str):
@@ -146,8 +205,10 @@ def api_verify_report_hash(report_hash: str):
     """
     result = HASH_REGISTRY.get(report_hash)
     if not result:
-        raise HTTPException(status_code=404, detail="Document hash not found or invalid.")
-        
+        raise HTTPException(
+            status_code=404, detail="Document hash not found or invalid."
+        )
+
     return {
         "status": "AUTHENTIC_DOCUMENT_VERIFIED",
         "tamper_status": "INTACT",
@@ -161,22 +222,24 @@ def api_verify_report_hash(report_hash: str):
         "title_legal": {
             "pattadar_name": result.title_legal.pattadar_name,
             "section_22a_prohibited": result.title_legal.section_22a_prohibited,
-            "land_nature": result.title_legal.land_nature
+            "land_nature": result.title_legal.land_nature,
         },
         "zoning": {
             "zone_code": result.zoning.zone_code,
-            "zone_name": result.zoning.zone_name
-        }
+            "zone_name": result.zoning.zone_name,
+        },
     }
+
 
 # Public Web Verification Endpoint for QR Code scans
 @public_router.get("/verify/{report_hash}", response_class=HTMLResponse)
 def public_verify_page(report_hash: str):
     result = HASH_REGISTRY.get(report_hash)
-    
+
     if not result:
         # If not in cache, fallback to checking if it's a valid demo query or show unverified page
-        return HTMLResponse(content=f"""
+        return HTMLResponse(
+            content=f"""
         <!DOCTYPE html>
         <html lang="en">
         <head>
@@ -193,12 +256,18 @@ def public_verify_page(report_hash: str):
           </div>
         </body>
         </html>
-        """, status_code=404)
+        """,
+            status_code=404,
+        )
 
     # Render Genuine Verified Certificate
     p = result.target_parcel
-    grade_color = "#16A34A" if result.overall_risk_grade in ["A+", "A"] else ("#D97706" if result.overall_risk_grade == "B" else "#DC2626")
-    
+    grade_color = (
+        "#16A34A"
+        if result.overall_risk_grade in ["A+", "A"]
+        else ("#D97706" if result.overall_risk_grade == "B" else "#DC2626")
+    )
+
     return HTMLResponse(content=f"""
     <!DOCTYPE html>
     <html lang="en">

@@ -62,3 +62,4 @@ data/sample_reports/*.pdf
 
 *.tmp
 *.log
+*.db

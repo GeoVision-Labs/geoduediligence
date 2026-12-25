@@ -28,44 +28,92 @@ _TO_UTM = Transformer.from_crs("EPSG:4326", "EPSG:32644", always_xy=True)
 
 def to_utm_fast(geom):
     """Vectorized Shapely 2.0 + pyproj coordinate transform (~20x faster than Python vertex callback)."""
-    return shapely.transform(geom, lambda pts: np.column_stack(_TO_UTM.transform(pts[:, 0], pts[:, 1])))
+    return shapely.transform(
+        geom, lambda pts: np.column_stack(_TO_UTM.transform(pts[:, 0], pts[:, 1]))
+    )
+
 
 ZONE_RULES: Dict[str, Dict[str, Any]] = {
     "R-1": {
-        "permitted_uses": ["Group Housing", "Residential Apartments", "Gated Communities", "Neighborhood Retail", "Primary Schools"],
+        "permitted_uses": [
+            "Group Housing",
+            "Residential Apartments",
+            "Gated Communities",
+            "Neighborhood Retail",
+            "Primary Schools",
+        ],
         "restricted_uses": ["Heavy Industries", "Hazardous Storage", "Quarrying"],
     },
     "MU-1": {
-        "permitted_uses": ["IT / ITES Data Centers", "Commercial Offices", "Hotels & Convention", "Residential Multi-family"],
+        "permitted_uses": [
+            "IT / ITES Data Centers",
+            "Commercial Offices",
+            "Hotels & Convention",
+            "Residential Multi-family",
+        ],
         "restricted_uses": ["Polluting Industries", "Hazardous Chemical Storage"],
     },
     "C-1": {
-        "permitted_uses": ["Commercial Complexes", "Retail Malls", "Offices", "Hospitality"],
+        "permitted_uses": [
+            "Commercial Complexes",
+            "Retail Malls",
+            "Offices",
+            "Hospitality",
+        ],
         "restricted_uses": ["Heavy Manufacturing", "Quarrying"],
     },
     "IND-1": {
-        "permitted_uses": ["Manufacturing & Assembly", "Logistics & Warehousing", "APIIC / SEZ Industrial Units"],
+        "permitted_uses": [
+            "Manufacturing & Assembly",
+            "Logistics & Warehousing",
+            "APIIC / SEZ Industrial Units",
+        ],
         "restricted_uses": ["Residential Plotted Layouts", "Schools", "Hospitals"],
     },
     "AG-1": {
-        "permitted_uses": ["Agriculture", "Farm Houses (min 1 acre)", "Solar Farms", "Agro-processing (NALA required)"],
-        "restricted_uses": ["Commercial Layouts without NALA / CLU Conversion Approval"],
+        "permitted_uses": [
+            "Agriculture",
+            "Farm Houses (min 1 acre)",
+            "Solar Farms",
+            "Agro-processing (NALA required)",
+        ],
+        "restricted_uses": [
+            "Commercial Layouts without NALA / CLU Conversion Approval"
+        ],
     },
     "PSP-1": {
-        "permitted_uses": ["Government Offices", "Educational Institutions", "Hospitals", "Civic Utilities"],
-        "restricted_uses": ["Private Speculative Residential Plats", "Industrial Units"],
+        "permitted_uses": [
+            "Government Offices",
+            "Educational Institutions",
+            "Hospitals",
+            "Civic Utilities",
+        ],
+        "restricted_uses": [
+            "Private Speculative Residential Plats",
+            "Industrial Units",
+        ],
     },
     "REC-1": {
         "permitted_uses": ["Parks & Playgrounds", "Layout Open Space", "Eco-Tourism"],
-        "restricted_uses": ["Residential Construction", "Commercial Buildings", "Industrial Use"],
+        "restricted_uses": [
+            "Residential Construction",
+            "Commercial Buildings",
+            "Industrial Use",
+        ],
     },
     "RD-1": {
         "permitted_uses": ["Public Road Right-of-Way", "Transport Infrastructure"],
-        "restricted_uses": ["Private Construction", "Residential / Commercial Building"],
+        "restricted_uses": [
+            "Private Construction",
+            "Residential / Commercial Building",
+        ],
     },
     "GZ-1": {
         "permitted_uses": ["Reserve Forest Conservation", "Afforestation"],
-        "restricted_uses": ["All Private Development", "Residential / Industrial Construction"],
+        "restricted_uses": [
+            "All Private Development",
+            "Residential / Industrial Construction",
+        ],
     },
     "WZ-1": {
         "permitted_uses": ["Natural Waterbody / Tank / River Drainage"],
@@ -110,15 +158,21 @@ def _clean(geom):
 class IndexedLayer:
     """Holds exploded geometries + STRtree in WGS84 (and optional UTM) with zoom-level caches."""
 
-    def __init__(self, name: str, records: List[Dict[str, Any]], build_utm: bool = False):
+    def __init__(
+        self, name: str, records: List[Dict[str, Any]], build_utm: bool = False
+    ):
         self.name = name
         self.records = records
         self.geoms_wgs = [r["wgs"] for r in records]
         self.tree_wgs = STRtree(self.geoms_wgs) if self.geoms_wgs else None
         self.geoms_utm = [r["utm"] for r in records] if build_utm else []
-        self.tree_utm = STRtree(self.geoms_utm) if (build_utm and self.geoms_utm) else None
+        self.tree_utm = (
+            STRtree(self.geoms_utm) if (build_utm and self.geoms_utm) else None
+        )
 
-    def query_tile(self, tile_box: Polygon, zoom: int, props_filter=None) -> List[Dict[str, Any]]:
+    def query_tile(
+        self, tile_box: Polygon, zoom: int, props_filter=None
+    ) -> List[Dict[str, Any]]:
         """Clips indexed features intersecting tile_box at the appropriate simplification tier."""
         if not self.tree_wgs:
             return []
@@ -142,7 +196,12 @@ class IndexedLayer:
             if clipped.is_empty:
                 continue
             # Filter out degenerate point/line remnants on polygon layers
-            if rec["is_poly"] and clipped.geom_type in ("Point", "MultiPoint", "LineString", "MultiLineString"):
+            if rec["is_poly"] and clipped.geom_type in (
+                "Point",
+                "MultiPoint",
+                "LineString",
+                "MultiLineString",
+            ):
                 continue
             out.append({"geometry": clipped.wkt, "properties": rec["props"]})
         return out
@@ -155,11 +214,41 @@ class Part1GeoStore:
     PART1_BOUNDS = (82.30, 17.25, 82.92, 17.65)
 
     def __init__(self, data_dir: Optional[str] = None):
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+        base_dir = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        )
         merged_dir = os.path.join(base_dir, "data", "processed", "vmrda_2041")
         self.base_dir = base_dir
-        self.is_full_region = data_dir is None and os.path.isdir(merged_dir)
-        self.data_dir = data_dir or (merged_dir if self.is_full_region else os.path.join(base_dir, "Output", "newp1parcels"))
+        full_region_files = (
+            "vmrda_zoning_all.geojson",
+            "vmrda_water_buffers_all.geojson",
+            "vmrda_restricted_all.geojson",
+            "vmrda_roads_all.geojson",
+            "vmrda_road_buffers_all.geojson",
+            "vmrda_railways_all.geojson",
+            "vmrda_admin_boundaries_all.geojson",
+        )
+
+        self.is_full_region = (
+            data_dir is None
+            and os.path.isdir(merged_dir)
+            and all(
+                os.path.isfile(os.path.join(merged_dir, filename))
+                for filename in full_region_files
+            )
+        )
+
+        if data_dir is None and os.path.isdir(merged_dir) and not self.is_full_region:
+            logger.warning(
+                "Full-region VMRDA dataset is incomplete. Falling back to Part 1 data."
+            )
+
+        self.data_dir = data_dir or (
+            merged_dir
+            if self.is_full_region
+            else os.path.join(base_dir, "Output", "newp1parcels")
+        )
+
         self.sheets_dir = os.path.join(base_dir, "Output", "vmrda_sheets")
 
         self.loaded = False
@@ -204,7 +293,11 @@ class Part1GeoStore:
             clean_props = props_fn(props) if props_fn else dict(props)
             raw_geom = shape(feat["geometry"])
             wgs_parts = _explode_geoms(raw_geom)
-            utm_parts = _explode_geoms(to_utm_fast(raw_geom)) if build_utm else [None] * len(wgs_parts)
+            utm_parts = (
+                _explode_geoms(to_utm_fast(raw_geom))
+                if build_utm
+                else [None] * len(wgs_parts)
+            )
             for idx_p, part in enumerate(wgs_parts):
                 if simplify_low:
                     part = _clean(part)
@@ -219,13 +312,21 @@ class Part1GeoStore:
                 if simplify_low:
                     n_pts = shapely.get_num_coordinates(part)
                     if n_pts > 25:
-                        rec["z10"] = _clean(part.simplify(0.00018, preserve_topology=True))
-                        rec["z12"] = _clean(part.simplify(0.00005, preserve_topology=True))
+                        rec["z10"] = _clean(
+                            part.simplify(0.00018, preserve_topology=True)
+                        )
+                        rec["z12"] = _clean(
+                            part.simplify(0.00005, preserve_topology=True)
+                        )
                     else:
                         rec["z10"] = part
                         rec["z12"] = part
                 if build_utm:
-                    u_part = utm_parts[idx_p] if idx_p < len(utm_parts) else to_utm_fast(part)
+                    u_part = (
+                        utm_parts[idx_p]
+                        if idx_p < len(utm_parts)
+                        else to_utm_fast(part)
+                    )
                     rec["utm"] = _clean(u_part) if simplify_low else u_part
                 records.append(rec)
         return IndexedLayer(filename, records, build_utm=build_utm)
@@ -236,12 +337,24 @@ class Part1GeoStore:
             logger.warning(f"Part 1 GeoJSON directory not found: {self.data_dir}")
             return
 
-        full_cache_pkl = os.path.join(self.data_dir, "geo_store_cache.pkl") if self.is_full_region else None
+        full_cache_pkl = (
+            os.path.join(self.data_dir, "geo_store_cache.pkl")
+            if self.is_full_region
+            else None
+        )
         if full_cache_pkl and os.path.exists(full_cache_pkl):
             with open(full_cache_pkl, "rb") as f:
                 cached = pickle.load(f)
             for attr, (lname, recs, butm) in cached["layers"].items():
-                setattr(self, attr, IndexedLayer(lname, recs, build_utm=butm) if recs is not None else None)
+                setattr(
+                    self,
+                    attr,
+                    (
+                        IndexedLayer(lname, recs, build_utm=butm)
+                        if recs is not None
+                        else None
+                    ),
+                )
             self.parcels = cached["parcels"]
             self.parcels_by_village = cached["parcels_by_village"]
             self.villages_summary = cached["villages_summary"]
@@ -251,13 +364,37 @@ class Part1GeoStore:
             )
             return
 
-        zoning_file = "vmrda_zoning_all.geojson" if self.is_full_region else "vmrda_zoning.geojson"
-        water_file = "vmrda_water_buffers_all.geojson" if self.is_full_region else "water_and_buffers.geojson"
-        rest_file = "vmrda_restricted_all.geojson" if self.is_full_region else "restricted_zones.geojson"
-        roads_file = "vmrda_roads_all.geojson" if self.is_full_region else "roads.geojson"
-        widen_file = "vmrda_road_buffers_all.geojson" if self.is_full_region else "road_widening_buffers.geojson"
-        rail_file = "vmrda_railways_all.geojson" if self.is_full_region else "railways.geojson"
-        admin_file = "vmrda_admin_boundaries_all.geojson" if self.is_full_region else "admin_boundaries.geojson"
+        zoning_file = (
+            "vmrda_zoning_all.geojson"
+            if self.is_full_region
+            else "vmrda_zoning.geojson"
+        )
+        water_file = (
+            "vmrda_water_buffers_all.geojson"
+            if self.is_full_region
+            else "water_and_buffers.geojson"
+        )
+        rest_file = (
+            "vmrda_restricted_all.geojson"
+            if self.is_full_region
+            else "restricted_zones.geojson"
+        )
+        roads_file = (
+            "vmrda_roads_all.geojson" if self.is_full_region else "roads.geojson"
+        )
+        widen_file = (
+            "vmrda_road_buffers_all.geojson"
+            if self.is_full_region
+            else "road_widening_buffers.geojson"
+        )
+        rail_file = (
+            "vmrda_railways_all.geojson" if self.is_full_region else "railways.geojson"
+        )
+        admin_file = (
+            "vmrda_admin_boundaries_all.geojson"
+            if self.is_full_region
+            else "admin_boundaries.geojson"
+        )
 
         # 1. Zoning (exploded polygon parts for <1ms tile clipping + metric intersection)
         simplify_tiles = not self.is_full_region
@@ -311,7 +448,9 @@ class Part1GeoStore:
                 "road_class": p.get("road_class", "road"),
                 "legend_label": p.get("legend_label", ""),
                 "status": p.get("status", "existing"),
-                "row_width_m": int(p["row_width_m"]) if p.get("row_width_m") is not None else 0,
+                "row_width_m": (
+                    int(p["row_width_m"]) if p.get("row_width_m") is not None else 0
+                ),
             },
         )
 
@@ -322,8 +461,14 @@ class Part1GeoStore:
             simplify_low=simplify_tiles,
             props_fn=lambda p: {
                 "feature_role": p.get("feature_role", "widening_corridor"),
-                "row_width_m": int(p["row_width_m"]) if p.get("row_width_m") is not None else int(p.get("nearest_row_width_m") or 0),
-                "half_row_m": float(p.get("half_row_m") or p.get("half_row_buffer_m") or 0.0),
+                "row_width_m": (
+                    int(p["row_width_m"])
+                    if p.get("row_width_m") is not None
+                    else int(p.get("nearest_row_width_m") or 0)
+                ),
+                "half_row_m": float(
+                    p.get("half_row_m") or p.get("half_row_buffer_m") or 0.0
+                ),
                 "regulation": p.get("regulation", p.get("legend_label", "")),
             },
         )
@@ -349,8 +494,10 @@ class Part1GeoStore:
             simplify_low=simplify_tiles,
             keep_fn=lambda p: (
                 p.get("feature_type") == "admin_polygon"
-                or p.get("stroke_role") in ("continuous_halo", "continuous_line", "dashed_line")
-                or p.get("boundary_type") in (
+                or p.get("stroke_role")
+                in ("continuous_halo", "continuous_line", "dashed_line")
+                or p.get("boundary_type")
+                in (
                     "vmrda_boundary",
                     "district_boundary",
                     "mandal_boundary",
@@ -375,9 +522,19 @@ class Part1GeoStore:
         village_polys = []
         if self.admin_layer:
             for rec_a in self.admin_layer.records:
-                if rec_a["props"].get("admin_level") == "village" and rec_a["props"].get("village_name"):
-                    village_polys.append((rec_a["wgs"], rec_a["props"]["village_name"], rec_a["props"].get("mandal_name", "Nakkapalle")))
-        v_poly_tree = STRtree([vp[0] for vp in village_polys]) if village_polys else None
+                if rec_a["props"].get("admin_level") == "village" and rec_a[
+                    "props"
+                ].get("village_name"):
+                    village_polys.append(
+                        (
+                            rec_a["wgs"],
+                            rec_a["props"]["village_name"],
+                            rec_a["props"].get("mandal_name", "Nakkapalle"),
+                        )
+                    )
+        v_poly_tree = (
+            STRtree([vp[0] for vp in village_polys]) if village_polys else None
+        )
 
         parcel_sources = []
         if self.is_full_region and os.path.isdir(self.sheets_dir):
@@ -418,12 +575,18 @@ class Part1GeoStore:
             for sheet_tag, sp in parcel_sources:
                 with open(sp, "r", encoding="utf-8") as f:
                     parcels_gj = json.load(f)
-                def_dist, def_mandal = sheet_defaults.get(sheet_tag, ("Visakhapatnam", "Anandapuram"))
+                def_dist, def_mandal = sheet_defaults.get(
+                    sheet_tag, ("Visakhapatnam", "Anandapuram")
+                )
                 feats_list = parcels_gj.get("features", [])
                 del parcels_gj
                 for feat in feats_list:
                     p = feat.get("properties", {})
-                    geom = shape(feat["geometry"]) if self.is_full_region else _clean(shape(feat["geometry"]))
+                    geom = (
+                        shape(feat["geometry"])
+                        if self.is_full_region
+                        else _clean(shape(feat["geometry"]))
+                    )
                     if geom is None or geom.is_empty:
                         continue
                     centroid = geom.centroid
@@ -431,7 +594,11 @@ class Part1GeoStore:
                     zcode = zone_code_map.get(lu, p.get("zone_code") or "AG-1")
                     raw_v = (p.get("village") or "").strip()
                     raw_m = (p.get("mandal") or "").strip()
-                    if (not raw_v or "unnamed" in raw_v.lower() or "reserve forest" in raw_v.lower()) and v_poly_tree is not None:
+                    if (
+                        not raw_v
+                        or "unnamed" in raw_v.lower()
+                        or "reserve forest" in raw_v.lower()
+                    ) and v_poly_tree is not None:
                         hits = v_poly_tree.query(centroid)
                         for hi in hits:
                             poly_v, vn, mn = village_polys[int(hi)]
@@ -471,12 +638,46 @@ class Part1GeoStore:
                         and "unnamed" not in vname.lower()
                         and vname[0].isalpha()
                         and sum(c.isalpha() for c in vname) >= 4
-                        and not any(bad in vname.lower() for bad in ("school", "temple", "college", "hospital", "station", "junction", "colony", "layout", "buffer", "zone", "road", "park", "river", "canal", "highway", "railway", "nh-", "sh-", "lp.", "vmrda", "vm rd"))
+                        and not any(
+                            bad in vname.lower()
+                            for bad in (
+                                "school",
+                                "temple",
+                                "college",
+                                "hospital",
+                                "station",
+                                "junction",
+                                "colony",
+                                "layout",
+                                "buffer",
+                                "zone",
+                                "road",
+                                "park",
+                                "river",
+                                "canal",
+                                "highway",
+                                "railway",
+                                "nh-",
+                                "sh-",
+                                "lp.",
+                                "vmrda",
+                                "vm rd",
+                            )
+                        )
                     ):
-                        self.parcels_by_village.setdefault(vname.lower(), []).append(rec)
+                        self.parcels_by_village.setdefault(vname.lower(), []).append(
+                            rec
+                        )
                         vs = village_stats.setdefault(
                             vname,
-                            {"village_name": vname, "mandal": mandal, "district": district, "lats": [], "lons": [], "count": 0},
+                            {
+                                "village_name": vname,
+                                "mandal": mandal,
+                                "district": district,
+                                "lats": [],
+                                "lons": [],
+                                "count": 0,
+                            },
                         )
                         vs["lats"].append(centroid.y)
                         vs["lons"].append(centroid.x)
@@ -485,17 +686,19 @@ class Part1GeoStore:
                 gc.collect()
 
             for vname, vs in sorted(village_stats.items()):
-                self.villages_summary.append({
-                    "village_name": vname,
-                    "mandal": vs["mandal"],
-                    "district": vs["district"],
-                    "survey_count": vs["count"],
-                    "parcel_count": vs["count"],
-                    "lat": round(sum(vs["lats"]) / len(vs["lats"]), 6),
-                    "lng": round(sum(vs["lons"]) / len(vs["lons"]), 6),
-                    "pdf_centroid": [0, 0],
-                    "source": "vmrda_2041_cadastral",
-                })
+                self.villages_summary.append(
+                    {
+                        "village_name": vname,
+                        "mandal": vs["mandal"],
+                        "district": vs["district"],
+                        "survey_count": vs["count"],
+                        "parcel_count": vs["count"],
+                        "lat": round(sum(vs["lats"]) / len(vs["lats"]), 6),
+                        "lng": round(sum(vs["lons"]) / len(vs["lons"]), 6),
+                        "pdf_centroid": [0, 0],
+                        "source": "vmrda_2041_cadastral",
+                    }
+                )
 
             if full_cache_pkl:
                 layer_dump = {}
@@ -509,14 +712,20 @@ class Part1GeoStore:
                     ("admin_layer", False),
                 ]:
                     lyr = getattr(self, attr)
-                    layer_dump[attr] = (lyr.name, lyr.records, butm) if lyr else (attr, None, butm)
+                    layer_dump[attr] = (
+                        (lyr.name, lyr.records, butm) if lyr else (attr, None, butm)
+                    )
                 with open(full_cache_pkl, "wb") as f:
-                    pickle.dump({
-                        "layers": layer_dump,
-                        "parcels": self.parcels,
-                        "parcels_by_village": self.parcels_by_village,
-                        "villages_summary": self.villages_summary,
-                    }, f, protocol=pickle.HIGHEST_PROTOCOL)
+                    pickle.dump(
+                        {
+                            "layers": layer_dump,
+                            "parcels": self.parcels,
+                            "parcels_by_village": self.parcels_by_village,
+                            "villages_summary": self.villages_summary,
+                        },
+                        f,
+                        protocol=pickle.HIGHEST_PROTOCOL,
+                    )
 
         self.loaded = True
         logger.info(
@@ -527,14 +736,20 @@ class Part1GeoStore:
         w, s, e, n = self.PART1_BOUNDS
         return w <= lon <= e and s <= lat <= n
 
-    def get_parcel(self, village_name: str, survey_number: str) -> Optional[Dict[str, Any]]:
+    def get_parcel(
+        self, village_name: str, survey_number: str
+    ) -> Optional[Dict[str, Any]]:
         v_key = village_name.strip().lower()
         s_clean = str(survey_number).strip().lower()
         candidates = self.parcels_by_village.get(v_key, [])
         if not candidates:
             return None
         # Exact match first, then S-prefixed / stripped-S match (e.g. '244' matches 'S244')
-        s_alt = s_clean[1:] if s_clean.startswith("s") and s_clean[1:].isdigit() else f"s{s_clean}"
+        s_alt = (
+            s_clean[1:]
+            if s_clean.startswith("s") and s_clean[1:].isdigit()
+            else f"s{s_clean}"
+        )
         for rec in candidates:
             rs = rec["survey_no"].lower()
             if rs == s_clean or rs == s_alt or rec["parcel_uid"].lower() == s_clean:
@@ -547,7 +762,9 @@ class Part1GeoStore:
         for a parcel polygon (or buffered point).
         """
         geom_utm = _clean(to_utm_fast(geom_wgs))
-        is_polygon = geom_utm.geom_type in ("Polygon", "MultiPolygon") and geom_utm.area > 0
+        is_polygon = (
+            geom_utm.geom_type in ("Polygon", "MultiPolygon") and geom_utm.area > 0
+        )
         if geom_utm.geom_type == "Point":
             # Give a ~15m query footprint around a point coordinate
             query_poly_utm = geom_utm.buffer(15.0)
@@ -587,7 +804,9 @@ class Part1GeoStore:
 
         zoning_breakdown = sorted(by_zcode.values(), key=lambda x: -x["area_sqm"])
         for z in zoning_breakdown:
-            z["overlap_pct"] = round(min(100.0, (z["area_sqm"] / total_area) * 100.0), 1)
+            z["overlap_pct"] = round(
+                min(100.0, (z["area_sqm"] / total_area) * 100.0), 1
+            )
 
         # 2. Road Widening & Roads
         widening_hits = []
@@ -600,11 +819,13 @@ class Part1GeoStore:
                 if not inter.is_empty and inter.area > 0:
                     if is_polygon:
                         widening_inter_geoms.append(inter)
-                    widening_hits.append({
-                        "row_width_m": rec["props"]["row_width_m"],
-                        "half_row_m": rec["props"]["half_row_m"],
-                        "affected_sqm": round(inter.area, 1),
-                    })
+                    widening_hits.append(
+                        {
+                            "row_width_m": rec["props"]["row_width_m"],
+                            "half_row_m": rec["props"]["half_row_m"],
+                            "affected_sqm": round(inter.area, 1),
+                        }
+                    )
         widening_hits.sort(key=lambda x: -x["row_width_m"])
 
         nearest_road_m = None
@@ -615,7 +836,9 @@ class Part1GeoStore:
                 r_rec = self.roads_layer.records[int(ni)]
                 nearest_road_m = round(query_poly_utm.distance(r_rec["utm"]), 1)
                 rw = r_rec["props"].get("row_width_m") or 0
-                rcls = r_rec["props"].get("road_class", "road").replace("_", " ").title()
+                rcls = (
+                    r_rec["props"].get("road_class", "road").replace("_", " ").title()
+                )
                 nearest_road_desc = f"{rcls} ({rw}M RoW)" if rw else rcls
 
         # 3. Water & CRZ metric distances
@@ -645,7 +868,11 @@ class Part1GeoStore:
                 elif lt == "crz_500m_coast" and d_m == 0:
                     in_crz_500m = True
 
-                if is_polygon and d_m == 0 and lt in ("waterbody", "water_buffer_9m", "water_buffer_30m"):
+                if (
+                    is_polygon
+                    and d_m == 0
+                    and lt in ("waterbody", "water_buffer_9m", "water_buffer_30m")
+                ):
                     inter = query_poly_utm.intersection(w_rec["utm"])
                     if not inter.is_empty and inter.area > 0:
                         water_inter_geoms.append(inter)
@@ -653,10 +880,14 @@ class Part1GeoStore:
             if dist_water_m >= 9999.0:
                 # Fallback nearest waterbody check
                 water_geoms = [
-                    (i, r["utm"]) for i, r in enumerate(self.water_layer.records) if r["props"].get("layer_type") == "waterbody"
+                    (i, r["utm"])
+                    for i, r in enumerate(self.water_layer.records)
+                    if r["props"].get("layer_type") == "waterbody"
                 ]
                 if water_geoms:
-                    dist_water_m = round(min(query_poly_utm.distance(g) for _, g in water_geoms), 1)
+                    dist_water_m = round(
+                        min(query_poly_utm.distance(g) for _, g in water_geoms), 1
+                    )
             else:
                 dist_water_m = round(dist_water_m, 1)
 
@@ -669,33 +900,59 @@ class Part1GeoStore:
                 if not inter.is_empty and inter.area > 0:
                     if is_polygon:
                         restricted_inter_geoms.append(inter)
-                    restricted_hits.append({
-                        "restriction_type": r_rec["props"]["restriction_type"],
-                        "description": r_rec["props"]["description"],
-                        "risk_score": r_rec["props"]["risk_score"],
-                        "overlap_pct": round(min(100.0, (inter.area / total_area) * 100.0), 1),
-                    })
+                    restricted_hits.append(
+                        {
+                            "restriction_type": r_rec["props"]["restriction_type"],
+                            "description": r_rec["props"]["description"],
+                            "risk_score": r_rec["props"]["risk_score"],
+                            "overlap_pct": round(
+                                min(100.0, (inter.area / total_area) * 100.0), 1
+                            ),
+                        }
+                    )
 
         # 5. Railways distance
         dist_rail_m = None
         if self.railways_layer and self.railways_layer.tree_utm:
             ri = self.railways_layer.tree_utm.nearest(query_poly_utm)
             if ri is not None:
-                dist_rail_m = round(query_poly_utm.distance(self.railways_layer.geoms_utm[int(ri)]), 1)
+                dist_rail_m = round(
+                    query_poly_utm.distance(self.railways_layer.geoms_utm[int(ri)]), 1
+                )
 
         # 6. Exact Overlap & Net Buildable Area (Polygons only; None for Point queries)
         area_impact: Optional[Dict[str, Any]] = None
         if is_polygon:
             gross_m2 = float(geom_utm.area)
-            widen_union = unary_union(widening_inter_geoms) if widening_inter_geoms else None
+            widen_union = (
+                unary_union(widening_inter_geoms) if widening_inter_geoms else None
+            )
             water_union = unary_union(water_inter_geoms) if water_inter_geoms else None
-            rest_union = unary_union(restricted_inter_geoms) if restricted_inter_geoms else None
+            rest_union = (
+                unary_union(restricted_inter_geoms) if restricted_inter_geoms else None
+            )
 
-            widen_m2 = min(gross_m2, float(widen_union.area)) if widen_union and not widen_union.is_empty else 0.0
-            water_m2 = min(gross_m2, float(water_union.area)) if water_union and not water_union.is_empty else 0.0
-            rest_m2 = min(gross_m2, float(rest_union.area)) if rest_union and not rest_union.is_empty else 0.0
+            widen_m2 = (
+                min(gross_m2, float(widen_union.area))
+                if widen_union and not widen_union.is_empty
+                else 0.0
+            )
+            water_m2 = (
+                min(gross_m2, float(water_union.area))
+                if water_union and not water_union.is_empty
+                else 0.0
+            )
+            rest_m2 = (
+                min(gross_m2, float(rest_union.area))
+                if rest_union and not rest_union.is_empty
+                else 0.0
+            )
 
-            all_parts = [g for g in (widen_union, water_union, rest_union) if g is not None and not g.is_empty]
+            all_parts = [
+                g
+                for g in (widen_union, water_union, rest_union)
+                if g is not None and not g.is_empty
+            ]
             if all_parts:
                 all_constraints_union = unary_union(all_parts)
                 total_affected_m2 = min(gross_m2, float(all_constraints_union.area))
@@ -715,7 +972,9 @@ class Part1GeoStore:
                 "total_affected_sqyds": round(total_affected_m2 * sqm_to_sqyds, 1),
                 "net_buildable_sqyds": round(net_m2 * sqm_to_sqyds, 1),
                 "net_buildable_acres": round(net_m2 / sqm_to_acres, 4),
-                "net_buildable_pct": round((net_m2 / gross_m2) * 100.0, 1) if gross_m2 > 0 else 0.0,
+                "net_buildable_pct": (
+                    round((net_m2 / gross_m2) * 100.0, 1) if gross_m2 > 0 else 0.0
+                ),
             }
 
         return {
