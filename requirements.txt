@@ -16,3 +16,5 @@ shapely>=2.0.0
 pmtiles>=0.3.0
 mapbox_vector_tile>=2.0.1
 matplotlib>=3.8.0
+pyproj>=3.8.0
+python-dotenv>=1.0.0
